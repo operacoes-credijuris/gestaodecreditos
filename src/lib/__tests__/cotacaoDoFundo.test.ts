@@ -512,12 +512,13 @@ describe('o campo do fundo, pelo nome', () => {
     expect(ehGrupoDasCotacoes('Principal')).toBe(false)
   })
 
-  it('acha os sete fundos, e "PJUS" serve à PJus', () => {
+  it('acha os oito fundos, e "PJUS" serve à PJus', () => {
     const campos = [
       campo(1, 'PJUS'),
       campo(2, 'BTG'),
       campo(3, 'PX Ativos'),
       campo(4, 'Domus'),
+      campo(8, 'PrecPago'),
       campo(5, 'K & WC Ativos'),
       campo(6, 'Precatur'),
       campo(7, 'Carbon'),
@@ -526,7 +527,7 @@ describe('o campo do fundo, pelo nome', () => {
       const r = campoDoFundo(f, campos, grupos)
       return r.ok ? r.campo.id : null
     })
-    expect(ids).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(ids).toEqual([1, 2, 3, 4, 8, 5, 6, 7])
   })
 
   it('prefere o do grupo Cotações/propostas ao de mesmo nome noutra aba', () => {

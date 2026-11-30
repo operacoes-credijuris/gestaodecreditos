@@ -40,6 +40,16 @@ verify_jwt = true
 [functions.kommo-sync]
 verify_jwt = false
 
+# Chamada só pelo servidor do Portal do Parceiro, com x-portal-secret (comparado
+# ao PORTAL_SERVICE_SECRET); nunca pelo navegador, então sem JWT de usuário.
+[functions.portal-criar-credito]
+verify_jwt = false
+
+# Os documentos do parceiro (listar, baixar, anexar na subpasta Parceiro): só o
+# servidor do Portal do Parceiro, com x-portal-secret, como a portal-criar-credito.
+[functions.portal-documentos]
+verify_jwt = false
+
 # Escreve no Kommo em nome de um usuário: exige autenticação, nunca cron.
 [functions.kommo-mover]
 verify_jwt = true

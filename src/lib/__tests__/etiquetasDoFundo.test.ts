@@ -56,6 +56,10 @@ describe('as etiquetas da precificação', () => {
       'Cotado Domus',
       'Reprovado Domus',
       'Erro Domus',
+      'Enviado PrecPago',
+      'Cotado PrecPago',
+      'Reprovado PrecPago',
+      'Erro PrecPago',
       'Enviado K & WC Ativos',
       'Cotado K & WC Ativos',
       'Reprovado K & WC Ativos',
@@ -84,6 +88,7 @@ describe('as etiquetas da precificação', () => {
       'BTG',
       'PX Ativos',
       'Domus',
+      'PrecPago',
       'K & WC Ativos',
       'Precatur',
       'Carbon',
@@ -110,7 +115,8 @@ describe('os atos de cada fundo', () => {
       expect(atos[f], f).toEqual(['Enviado', 'Cotado', 'Reprovado'])
     }
     // A DOMUS TAMBÉM (05/11/2026): plataforma própria, como a PJus e o BTG.
-    for (const f of ['PJus', 'BTG', 'Domus']) expect(atos[f], f).toEqual(['Enviado', 'Cotado', 'Reprovado', 'Erro'])
+    // A PRECPAGO TAMBÉM (30/11/2026): plataforma própria, como a PJus e a Domus.
+    for (const f of ['PJus', 'BTG', 'Domus', 'PrecPago']) expect(atos[f], f).toEqual(['Enviado', 'Cotado', 'Reprovado', 'Erro'])
   })
 
   // A OBSERVAÇÃO DISCRETA DO SELETOR: só o "Enviado BTG" a tem, e diz quando usar.

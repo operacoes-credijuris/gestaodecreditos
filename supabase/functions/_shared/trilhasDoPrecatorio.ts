@@ -733,6 +733,23 @@ export const TRILHAS_PRECATORIO: DefSubdivisao[] = [
                 },
               ],
             },
+            // A PRECPAGO NA REMESSA (30/11/2026, pedido do dono): "no mesmo estilo
+            // da PJus e da Domus". O card passa a seguir para Em precificação só
+            // com os QUATRO checks feitos — BTG, PJus, Domus e PrecPago —, com
+            // qualquer desfecho de cada um. Sem o link da plataforma por ora.
+            {
+              fundo: 'PrecPago',
+              artigo: 'a',
+              atos: [
+                { etiqueta: 'Enviado PrecPago', nota: 'Crédito enviado à PrecPago.' },
+                { etiqueta: 'Reprovado PrecPago', nota: 'Crédito reprovado pela PrecPago.', reprova: true },
+                {
+                  etiqueta: 'Erro PrecPago',
+                  nota: 'A plataforma da PrecPago deu erro: o crédito não foi enviado nem reprovado.',
+                  erro: true,
+                },
+              ],
+            },
           ],
           destino: { colunaKommo: 'EM PRECIFICAÇÃO', statusId: 111533984 },
         },

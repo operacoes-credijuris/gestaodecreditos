@@ -126,6 +126,16 @@ const FUNDOS: readonly FundoDaCasa[] = [
     comissoes: MODALIDADES_DA_COMISSAO,
     erroDePlataforma: true,
   },
+  // A PRECPAGO (30/11/2026, pedido do dono): fundo novo que "se parece com a
+  // PJus e com a Domus" — a casa cadastra o precatório na plataforma deles e
+  // envia. Por isso o "Erro PrecPago", como o das outras plataformas.
+  {
+    destino: 'PrecPago',
+    atos: ATOS_DA_PRECIFICACAO,
+    artigo: 'da',
+    comissoes: MODALIDADES_DA_COMISSAO,
+    erroDePlataforma: true,
+  },
   { destino: 'K & WC Ativos', atos: ATOS_DA_PRECIFICACAO, artigo: 'da', comissoes: MODALIDADES_DA_COMISSAO },
   { destino: 'Precatur', atos: ATOS_DA_PRECIFICACAO, artigo: 'da', comissoes: MODALIDADES_DA_COMISSAO },
   { destino: 'Carbon', atos: ATOS_DA_PRECIFICACAO, artigo: 'da', comissoes: MODALIDADES_DA_COMISSAO },
