@@ -14,6 +14,9 @@ export const VALIDADE_DO_RASCUNHO_DO_EMAIL_MS = 7 * 24 * 60 * 60 * 1000
 
 export interface RascunhoDoEmail {
   para: string
+  /** Com cópia e com cópia oculta (10/12/2026): rascunhos antigos vêm sem, e valem ''. */
+  cc?: string
+  cco?: string
   assunto: string
   corpo: string
   destino: Destino
@@ -65,6 +68,8 @@ export function lerRascunhoDoEmail(
     if (!v.corpo.trim() && conversa.length === 0) return null
     return {
       para: v.para,
+      cc: ehTexto(v.cc) ? v.cc : '',
+      cco: ehTexto(v.cco) ? v.cco : '',
       assunto: v.assunto,
       corpo: v.corpo,
       destino: v.destino === 'gabinete' ? 'gabinete' : 'serventia',

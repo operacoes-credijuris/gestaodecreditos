@@ -257,7 +257,7 @@ COMO ESCREVER
 - Contextualize de forma PROPORCIONAL: um pedido simples (uma certidão, uma informação) leva uma ou duas frases de contexto; um pedido que depende do histórico (ofício pendente há meses, decisão já proferida e não cumprida, petição sem apreciação) leva o histórico essencial, com as DATAS dos andamentos que o justificam.
 - Diga com clareza o que se pede, e por quê — os dados que justificam o pedido (datas, decisões, petições, valores quando constarem dos andamentos).
 - Termine com um agradecimento breve e o fecho "Atenciosamente," NA ÚLTIMA LINHA. NÃO escreva nome, OAB nem assinatura: a plataforma acrescenta a assinatura configurada logo abaixo do fecho.
-- Texto simples, sem markdown (sem **, sem #, sem listas com hífen salvo quando muito úteis), com parágrafos separados por uma linha em branco.
+- Texto simples, com parágrafos separados por uma linha em branco. Não use marcações por conta própria (sem #, sem listas com hífen salvo quando muito úteis). O usuário pode marcar **negrito** (dois asteriscos) e *itálico* (um asterisco): quando o rascunho dele tiver essas marcas, PRESERVE-AS nos mesmos trechos, e use-as se ele pedir para destacar algo.
 - NUNCA invente fato, data, número, nome, valor ou decisão. O que faltar e for necessário vai como lacuna entre colchetes, ex.: [data da petição]. Nunca contrarie o andamento mais recente.
 - O assunto é curto e informativo, e começa pelo número do processo. Ex.: "Processo nº 0001234-56.2019.8.13.0024 — Solicitação de expedição de ofício requisitório".
 
@@ -428,6 +428,9 @@ export function lacunasDoTexto(texto: string): string[] {
  */
 export function conferirEnvio(args: {
   para: string
+  /** Com cópia (Cc) e com cópia oculta (Cco), opcionais. */
+  cc?: string
+  cco?: string
   assunto: string
   corpo: string
   /** A assinatura configurada: conferida à parte, e fora da busca de lacunas. */
@@ -440,6 +443,12 @@ export function conferirEnvio(args: {
   const invalidos = enderecos.filter((e) => !emailValido(e))
   if (invalidos.length) erros.push(`E-mail inválido: ${invalidos.join(', ')}.`)
   if (enderecos.length > 5) erros.push('No máximo 5 destinatários.')
+  for (const [rotulo, campo] of [['Cc', args.cc], ['Cco', args.cco]] as const) {
+    const lista = enderecosDoCampo(campo)
+    const ruins = lista.filter((e) => !emailValido(e))
+    if (ruins.length) erros.push(`E-mail inválido em ${rotulo}: ${ruins.join(', ')}.`)
+    if (lista.length > 10) erros.push(`No máximo 10 endereços em ${rotulo}.`)
+  }
   if (!args.assunto.trim()) erros.push('O assunto está vazio.')
   if (!args.corpo.trim()) erros.push('O corpo está vazio.')
   const assinatura = (args.assinatura ?? '').trim()
@@ -455,4 +464,88 @@ export function conferirEnvio(args: {
 /** A assinatura ainda tem a UF ou o número em branco ("[UF]", "______")? */
 export function assinaturaIncompleta(assinatura: string): boolean {
   return /\[[^\]]*\]|_{3,}/.test(assinatura)
+}
+
+// ---------------------------------------------------------------------------
+// NEGRITO E ITÁLICO (pedido do dono, 10/12/2026)
+//
+// O corpo continua TEXTO na tela, com marcas leves: **negrito** e *itálico* —
+// o que os botões B e I (e Ctrl+B / Ctrl+I) põem em volta da seleção. No envio
+// ele vira HTML, que o Gmail do juízo mostra formatado, e vai junto a versão em
+// texto puro, sem as marcas, para quem lê sem HTML. Marcas, e não um editor
+// rico: o texto vai e volta da IA do jeito que ela lê e escreve, e o que a
+// pessoa vê é exatamente o que fica gravado.
+
+const AMBOS = /\*\*\*(?=\S)([\s\S]*?\S)\*\*\*/g
+const NEGRITO = /\*\*(?=\S)([\s\S]*?\S)\*\*/g
+const ITALICO = /(^|[^*\w])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\w])/g
+
+function escaparHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+/** O corpo em HTML: parágrafos, quebras de linha, negrito e itálico. */
+export function htmlDoCorpo(corpo: string): string {
+  const paragrafos = corpo
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+  const miolo = paragrafos
+    .map((p) => {
+      const h = escaparHtml(p)
+        .replace(AMBOS, '<strong><em>$1</em></strong>')
+        .replace(NEGRITO, '<strong>$1</strong>')
+        .replace(ITALICO, '$1<em>$2</em>')
+        .replace(/\n/g, '<br>')
+      return `<p style="margin:0 0 12px">${h}</p>`
+    })
+    .join('')
+  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2328">${miolo}</div>`
+}
+
+/** O corpo em texto puro, sem as marcas de negrito e itálico. */
+export function textoSemMarcas(corpo: string): string {
+  return corpo.replace(AMBOS, '$1').replace(NEGRITO, '$1').replace(ITALICO, '$1$2')
+}
+
+/** O corpo tem alguma marca de negrito ou itálico? */
+export function temMarcas(corpo: string): boolean {
+  return textoSemMarcas(corpo) !== corpo
+}
+
+/**
+ * Põe ou tira a marca em volta da seleção. Devolve o texto e a seleção novos (a
+ * seleção continua sobre o mesmo trecho). Sem seleção, põe o par e o cursor no
+ * meio, para digitar. Os espaços das pontas ficam fora da marca: "**texto **"
+ * não é negrito.
+ */
+export function alternarMarca(
+  texto: string,
+  inicio: number,
+  fim: number,
+  marca: '**' | '*',
+): { texto: string; inicio: number; fim: number } {
+  const n = marca.length
+  const antes = texto.slice(0, inicio)
+  const trecho = texto.slice(inicio, fim)
+  const depois = texto.slice(fim)
+  // Um "*" colado num "**" é parte do negrito, não um itálico.
+  const soNegritoAntes = antes.endsWith('**') && !antes.endsWith('***')
+  const soNegritoDepois = depois.startsWith('**') && !depois.startsWith('***')
+  const marcadoPorFora =
+    antes.endsWith(marca) && depois.startsWith(marca) && (marca === '**' || (!soNegritoAntes && !soNegritoDepois))
+  if (marcadoPorFora) {
+    return { texto: antes.slice(0, -n) + trecho + depois.slice(n), inicio: inicio - n, fim: fim - n }
+  }
+  if (trecho.length > 2 * n && trecho.startsWith(marca) && trecho.endsWith(marca)) {
+    const miolo = trecho.slice(n, -n)
+    return { texto: antes + miolo + depois, inicio, fim: inicio + miolo.length }
+  }
+  const espIni = trecho.length - trecho.trimStart().length
+  const espFim = trecho.length - trecho.trimEnd().length
+  const miolo = trecho.trim()
+  const novo = antes + trecho.slice(0, espIni) + marca + miolo + marca + trecho.slice(trecho.length - espFim) + depois
+  const a = inicio + espIni + n
+  return { texto: novo, inicio: a, fim: a + miolo.length }
 }

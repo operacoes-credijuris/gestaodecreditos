@@ -49,6 +49,8 @@ import {
   acharContato,
   comAssinatura,
   conferirEnvio,
+  htmlDoCorpo,
+  textoSemMarcas,
   enderecosDoCampo,
   escolherEmail,
   lerEmailRedigido,
@@ -168,6 +170,8 @@ Deno.serve(async (req: Request) => {
       conversa?: TurnoDaConversa[]
       atual?: { assunto: string; corpo: string } | null
       para?: string
+      cc?: string
+      cco?: string
       assunto?: string
       corpo?: string
     }
@@ -321,7 +325,9 @@ Deno.serve(async (req: Request) => {
       const para = String(body.para ?? '')
       const assunto = String(body.assunto ?? '').replace(/\s+/g, ' ').trim()
       const corpo = String(body.corpo ?? '').replace(/\r\n/g, '\n').trim()
-      const { erros } = conferirEnvio({ para, assunto, corpo })
+      const cc = String(body.cc ?? '')
+      const cco = String(body.cco ?? '')
+      const { erros } = conferirEnvio({ para, cc, cco, assunto, corpo })
       if (erros.length) return jsonResponse({ error: erros.join(' ') }, 400)
 
       const senha = await senhaDoGmail(svc)
@@ -354,8 +360,12 @@ Deno.serve(async (req: Request) => {
         const info = await transporte.sendMail({
           from: config.remetente_nome ? { name: config.remetente_nome, address: config.remetente } : config.remetente,
           to: enderecosDoCampo(para),
+          cc: enderecosDoCampo(cc),
+          bcc: enderecosDoCampo(cco),
           subject: assunto,
-          text: corpo,
+          // Negrito e itálico vão no HTML; o texto puro vai junto, sem as marcas.
+          text: textoSemMarcas(corpo),
+          html: htmlDoCorpo(corpo),
         })
         messageId = info.messageId ?? null
       } catch (e) {
@@ -371,7 +381,14 @@ Deno.serve(async (req: Request) => {
         processo_id: body.processo_id || null,
         numero: body.numero ?? null,
         remetente: config.remetente,
-        destinatario: enderecosDoCampo(para).join(', '),
+        // Cc e Cco no mesmo campo, sem migração: é o registro de quem recebeu.
+        destinatario: [
+          enderecosDoCampo(para).join(', '),
+          enderecosDoCampo(cc).length ? `Cc: ${enderecosDoCampo(cc).join(', ')}` : '',
+          enderecosDoCampo(cco).length ? `Cco: ${enderecosDoCampo(cco).join(', ')}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
         assunto,
         corpo,
         message_id: messageId,

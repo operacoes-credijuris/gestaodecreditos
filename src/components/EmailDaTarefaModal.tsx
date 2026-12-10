@@ -11,9 +11,9 @@
 //
 // Regerar = outra versão para o mesmo pedido. Enviar pede confirmação (não tem
 // volta) e registra o envio na tarefa.
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUp, CheckCircle2, Copy, Mail, RefreshCw, Send, Sparkles } from 'lucide-react'
+import { ArrowUp, Bold, CheckCircle2, Copy, Eye, Italic, Mail, PencilLine, RefreshCw, Send, Sparkles } from 'lucide-react'
 import { Modal } from '@/components/ui/Modal'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
@@ -28,7 +28,12 @@ import { invokeFunction } from '@/lib/functions'
 import { apagarRascunhoDoEmail, guardarRascunhoDoEmail, lerRascunhoDoEmail } from '@/lib/rascunhoDoEmail'
 import type { Apenso, Processo } from '@/lib/types'
 import {
+  alternarMarca,
   conferirEnvio,
+  enderecosDoCampo,
+  htmlDoCorpo,
+  temMarcas,
+  textoSemMarcas,
   type Destino,
   type TurnoDaConversa,
 } from '../../supabase/functions/_shared/emailDaTarefa.ts'
@@ -96,6 +101,11 @@ export function EmailDaTarefaModal({
   const tarefaId = tarefa ? String(tarefa.id) : null
 
   const [para, setPara] = useState('')
+  const [cc, setCc] = useState('')
+  const [cco, setCco] = useState('')
+  const [mostrarCopias, setMostrarCopias] = useState(false)
+  const [previa, setPrevia] = useState(false)
+  const campoDoCorpo = useRef<HTMLTextAreaElement>(null)
   const [assunto, setAssunto] = useState('')
   const [corpo, setCorpo] = useState('')
   const [destino, setDestino] = useState<Destino>('serventia')
@@ -162,6 +172,8 @@ export function EmailDaTarefaModal({
       if (minha !== abertura.current || !abertoRef.current) {
         guardarRascunhoDoEmail(String(tarefa.id), {
           para: r.para,
+          cc,
+          cco,
           assunto: r.assunto,
           corpo: r.corpo,
           destino: r.destino_do_email,
@@ -201,8 +213,12 @@ export function EmailDaTarefaModal({
     setErro(null)
     setOrgaoDaRedacao(null)
     const r = lerRascunhoDoEmail(String(tarefa.id))
+    setPrevia(false)
     if (r) {
       setPara(r.para)
+      setCc(r.cc ?? '')
+      setCco(r.cco ?? '')
+      setMostrarCopias(!!(r.cc || r.cco))
       setAssunto(r.assunto)
       setCorpo(r.corpo)
       setDestino(r.destino)
@@ -212,6 +228,9 @@ export function EmailDaTarefaModal({
       return
     }
     setPara('')
+    setCc('')
+    setCco('')
+    setMostrarCopias(false)
     setAssunto('')
     setCorpo('')
     setDestino('serventia')
@@ -224,8 +243,8 @@ export function EmailDaTarefaModal({
   // O rascunho acompanha cada mudança (só com algo escrito).
   useEffect(() => {
     if (!open || !tarefaId || (!corpo.trim() && conversa.length === 0)) return
-    guardarRascunhoDoEmail(tarefaId, { para, assunto, corpo, destino, conversa, avisos })
-  }, [open, tarefaId, para, assunto, corpo, destino, conversa, avisos])
+    guardarRascunhoDoEmail(tarefaId, { para, cc, cco, assunto, corpo, destino, conversa, avisos })
+  }, [open, tarefaId, para, cc, cco, assunto, corpo, destino, conversa, avisos])
 
   useEffect(() => {
     fimDaConversa.current?.scrollIntoView({ block: 'end' })
@@ -255,7 +274,7 @@ export function EmailDaTarefaModal({
     if (email) setPara(email)
   }
 
-  const conferencia = conferirEnvio({ para, assunto, corpo, assinatura })
+  const conferencia = conferirEnvio({ para, cc, cco, assunto, corpo, assinatura })
   const temEmail = corpo.trim() !== ''
   const podeEnviar = temEmail && !gerando && conferencia.erros.length === 0 && !!contexto.data?.gmail_configurado
 
@@ -269,6 +288,8 @@ export function EmailDaTarefaModal({
         processo_id: processo?.id ?? null,
         numero: apenso?.numero || processo?.numero_cnj || tarefa.processo,
         para,
+        cc,
+        cco,
         assunto,
         corpo,
       })
@@ -285,8 +306,54 @@ export function EmailDaTarefaModal({
     }
   }
 
+  // NEGRITO E ITÁLICO: os botões e o Ctrl+B / Ctrl+I põem (ou tiram) a marca
+  // em volta da seleção; o envio transforma as marcas em formatação.
+  function marcar(marca: '**' | '*') {
+    const el = campoDoCorpo.current
+    if (!el || gerando) return
+    const r = alternarMarca(corpo, el.selectionStart, el.selectionEnd, marca)
+    setCorpo(r.texto)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(r.inicio, r.fim)
+    })
+  }
+
+  function atalhoDoCorpo(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+    const k = e.key.toLowerCase()
+    if (k === 'b' || k === 'i') {
+      e.preventDefault()
+      marcar(k === 'b' ? '**' : '*')
+    }
+  }
+
   async function copiar() {
-    const ok = await copiarTexto(`Para: ${para}\nAssunto: ${assunto}\n\n${corpo}`)
+    // Com formatação, vai também em HTML: colado no Gmail, sai em negrito.
+    const cabecalho = [
+      `Para: ${para}`,
+      enderecosDoCampo(cc).length ? `Cc: ${cc}` : '',
+      enderecosDoCampo(cco).length ? `Cco: ${cco}` : '',
+      `Assunto: ${assunto}`,
+    ]
+      .filter(Boolean)
+      .join('\n')
+    if (temMarcas(corpo) && typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+      try {
+        const cab = cabecalho.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            'text/plain': new Blob([`${cabecalho}\n\n${textoSemMarcas(corpo)}`], { type: 'text/plain' }),
+            'text/html': new Blob([`<p>${cab}</p>${htmlDoCorpo(corpo)}`], { type: 'text/html' }),
+          }),
+        ])
+        toast.success('E-mail copiado, com a formatação.')
+        return
+      } catch {
+        /* cai na cópia em texto */
+      }
+    }
+    const ok = await copiarTexto(`${cabecalho}\n\n${textoSemMarcas(corpo)}`)
     if (ok) toast.success('E-mail copiado.')
     else toast.error('Não foi possível copiar.')
   }
@@ -404,6 +471,39 @@ export function EmailDaTarefaModal({
               </div>
             </Field>
 
+            {mostrarCopias ? (
+              <div className="grid gap-s3 sm:grid-cols-2">
+                <Field label="Cc" hint="Com cópia: todos veem." error={conferencia.erros.find((e) => / em Cc:|em Cc\./.test(e))}>
+                  <Input
+                    value={cc}
+                    onChange={(e) => setCc(e.target.value)}
+                    placeholder="e-mails, separados por vírgula"
+                    inputMode="email"
+                  />
+                </Field>
+                <Field
+                  label="Cco"
+                  hint="Com cópia oculta: os outros não veem."
+                  error={conferencia.erros.find((e) => / em Cco:|em Cco\./.test(e))}
+                >
+                  <Input
+                    value={cco}
+                    onChange={(e) => setCco(e.target.value)}
+                    placeholder="e-mails, separados por vírgula"
+                    inputMode="email"
+                  />
+                </Field>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setMostrarCopias(true)}
+                className="-mt-s2 self-start text-sm font-medium text-marca-texto hover:underline"
+              >
+                Adicionar Cc / Cco
+              </button>
+            )}
+
             <Field label="Assunto">
               <Input value={assunto} onChange={(e) => setAssunto(e.target.value)} disabled={gerando && !temEmail} />
             </Field>
@@ -426,13 +526,60 @@ export function EmailDaTarefaModal({
                   </p>
                 </div>
               ) : (
-                <Textarea
-                  value={corpo}
-                  onChange={(e) => setCorpo(e.target.value)}
-                  rows={18}
-                  className={cn('min-h-[320px] leading-relaxed', gerando && 'opacity-60')}
-                  readOnly={gerando}
-                />
+                <div className="flex flex-col gap-s1.5">
+                  <div className="flex flex-wrap items-center gap-s1" role="toolbar" aria-label="Formatação do texto">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => marcar('**')}
+                      disabled={gerando || previa}
+                      title="Negrito (Ctrl+B): põe **asteriscos duplos** em volta do trecho"
+                      aria-label="Negrito"
+                      icon={<Bold className="h-[15px] w-[15px]" />}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => marcar('*')}
+                      disabled={gerando || previa}
+                      title="Itálico (Ctrl+I): põe *um asterisco* em volta do trecho"
+                      aria-label="Itálico"
+                      icon={<Italic className="h-[15px] w-[15px]" />}
+                    />
+                    <span className="text-xs text-texto-3">
+                      Selecione o trecho e clique. No envio, sai formatado.
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="ml-auto"
+                      onClick={() => setPrevia((v) => !v)}
+                      icon={previa ? <PencilLine className="h-[15px] w-[15px]" /> : <Eye className="h-[15px] w-[15px]" />}
+                    >
+                      {previa ? 'Editar' : 'Ver como sai'}
+                    </Button>
+                  </div>
+                  {previa ? (
+                    <div
+                      className="min-h-[320px] overflow-auto rounded-campo border border-borda bg-superficie px-s3 py-s2"
+                      // O HTML vem de htmlDoCorpo, que escapa todo o texto antes de pôr as marcas.
+                      dangerouslySetInnerHTML={{ __html: htmlDoCorpo(corpo) }}
+                    />
+                  ) : (
+                    <Textarea
+                      ref={campoDoCorpo}
+                      value={corpo}
+                      onChange={(e) => setCorpo(e.target.value)}
+                      onKeyDown={atalhoDoCorpo}
+                      rows={18}
+                      className={cn('min-h-[320px] leading-relaxed', gerando && 'opacity-60')}
+                      readOnly={gerando}
+                    />
+                  )}
+                </div>
               )}
             </Field>
 
@@ -549,6 +696,16 @@ export function EmailDaTarefaModal({
             <p>
               De <strong>{contexto.data?.remetente}</strong> para <strong>{para}</strong>.
             </p>
+            {enderecosDoCampo(cc).length ? (
+              <p className="text-texto-2">
+                Cc: <strong>{enderecosDoCampo(cc).join(', ')}</strong>
+              </p>
+            ) : null}
+            {enderecosDoCampo(cco).length ? (
+              <p className="text-texto-2">
+                Cco (oculta): <strong>{enderecosDoCampo(cco).join(', ')}</strong>
+              </p>
+            ) : null}
             <p className="text-texto-2">“{assunto}”</p>
             {conferencia.avisos.length ? <p className="text-aviso">{conferencia.avisos.join(' ')}</p> : null}
             <p className="text-texto-3">O envio não tem volta.</p>

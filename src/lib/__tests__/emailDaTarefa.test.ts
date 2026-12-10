@@ -4,6 +4,10 @@ import {
   ESQUEMA_DO_EMAIL,
   SISTEMA_DO_EMAIL,
   acharContato,
+  alternarMarca,
+  htmlDoCorpo,
+  temMarcas,
+  textoSemMarcas,
   assinaturaIncompleta,
   comAssinatura,
   conferirEnvio,
@@ -183,5 +187,54 @@ describe('assinatura e conferência do envio', () => {
     expect(r.avisos.join(' ')).toMatch(/assinatura ainda está incompleta/)
     expect(conferirEnvio({ para: 'sec@exemplo', assunto: 'A', corpo: 'B' }).erros[0]).toMatch(/inválido/)
     expect(conferirEnvio({ para: 'sec@exemplo.jus.br', assunto: 'A', corpo: 'B' })).toEqual({ erros: [], avisos: [] })
+  })
+})
+
+describe('negrito e itálico', () => {
+  it('vira HTML com parágrafos, quebras, <strong> e <em>, escapando o resto', () => {
+    const h = htmlDoCorpo('Prezados,\n\nSolicito **com urgência** a *expedição* do ofício <ref>.\nAtenciosamente')
+    expect(h).toContain('<p style="margin:0 0 12px">Prezados,</p>')
+    expect(h).toContain('<strong>com urgência</strong>')
+    expect(h).toContain('a <em>expedição</em> do')
+    expect(h).toContain('&lt;ref&gt;.<br>Atenciosamente')
+  })
+
+  it('não confunde asterisco solto, multiplicação ou lista com itálico', () => {
+    expect(textoSemMarcas('valor * 2 e 3*4')).toBe('valor * 2 e 3*4')
+    expect(htmlDoCorpo('* item')).not.toContain('<em>')
+    expect(temMarcas('nada aqui')).toBe(false)
+  })
+
+  it('o texto puro sai sem as marcas', () => {
+    expect(textoSemMarcas('**Processo** n. *1234* e ***ambos***')).toBe('Processo n. 1234 e ambos')
+    expect(temMarcas('**x**')).toBe(true)
+    expect(htmlDoCorpo('***Urgente***')).toContain('<strong><em>Urgente</em></strong>')
+  })
+
+  it('o botão põe e tira a marca em volta da seleção', () => {
+    const t = 'pedir o ofício hoje'
+    const n = alternarMarca(t, 6, 14, '**')
+    expect(n.texto).toBe('pedir **o ofício** hoje')
+    expect(n.texto.slice(n.inicio, n.fim)).toBe('o ofício')
+    const volta = alternarMarca(n.texto, n.inicio, n.fim, '**')
+    expect(volta).toEqual({ texto: t, inicio: 6, fim: 14 })
+  })
+
+  it('itálico dentro de negrito e espaços nas pontas da seleção', () => {
+    const n = alternarMarca('**ofício**', 2, 8, '*')
+    expect(n.texto).toBe('***ofício***')
+    expect(alternarMarca(n.texto, n.inicio, n.fim, '*').texto).toBe('**ofício**')
+    expect(alternarMarca('a b c', 1, 4, '**').texto).toBe('a **b** c')
+    // Sem seleção: o par e o cursor no meio.
+    expect(alternarMarca('ab', 1, 1, '*')).toEqual({ texto: 'a**b', inicio: 2, fim: 2 })
+  })
+})
+
+describe('Cc e Cco', () => {
+  it('confere os endereços de cópia', () => {
+    const ok = conferirEnvio({ para: 'sec@exemplo.jus.br', cc: 'a@exemplo.com; b@exemplo.com', cco: '', assunto: 'A', corpo: 'B' })
+    expect(ok.erros).toEqual([])
+    const ruim = conferirEnvio({ para: 'sec@exemplo.jus.br', cc: '', cco: 'fulano@', assunto: 'A', corpo: 'B' })
+    expect(ruim.erros).toEqual(['E-mail inválido em Cco: fulano@.'])
   })
 })
