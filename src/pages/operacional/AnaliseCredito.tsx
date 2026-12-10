@@ -215,6 +215,7 @@ import { formatDataHoraSegundos, formatDateTime, tempoDecorrido } from '@/lib/fo
 import {
   devedorDoCard,
   melhorCotacao,
+  ofertaAnterior,
   situacaoDosFundos,
   valorDoCard,
   type SituacaoNaLinha,
@@ -1532,6 +1533,8 @@ function DesdeQuando({ quando }: { quando: string | null }) {
 interface ColunasDoResumo {
   /** O valor e o devedor da triagem. */
   valor: boolean
+  /** A oferta que o credor já recebeu de outro comprador (campo do Kommo). */
+  anterior: boolean
   /** A melhor cotação e o fundo dela. */
   cotacao: boolean
   /** Os quadradinhos de cada fundo. */
@@ -3709,6 +3712,10 @@ function CardCredito({
     const valor = valorLido?.reais ?? null
     const devedor = resumo.valor ? devedorDoCard(lead) : null
     const melhor = resumo.cotacao ? melhorCotacao(lead) : null
+    const anterior = resumo.anterior || resumo.cotacao ? ofertaAnterior(lead) : null
+    // A NOSSA MELHOR COTAÇÃO ABAIXO DO QUE O CREDOR JÁ TEM NA MÃO: é o que decide
+    // para onde levar o crédito, e por isso vem marcado.
+    const abaixoDaAnterior = !!melhor && anterior?.reais != null && melhor.reais < anterior.reais
     const fundos = resumo.fundos ? situacaoDosFundos(lead) : []
     const cotaram = fundos.filter((f) => f.situacao === 'cotado').length
     const abrir = () => setExpandido(true)
@@ -3788,16 +3795,54 @@ function CardCredito({
               )}
             </div>
           )}
+          {resumo.anterior && (
+            // A OFERTA ANTERIOR (pedido do dono, 10/12/2026): entre o valor e a
+            // melhor cotação, porque é com as duas que ela se compara.
+            <div className="min-w-0 tabular-nums min-[900px]:text-right">
+              {anterior ? (
+                <span title={`Oferta anterior (campo do Kommo): ${anterior.texto}`}>
+                  {anterior.reais !== null ? (
+                    <span className="text-corpo text-texto">
+                      <span className="mr-[3px] text-texto-3">R$</span>
+                      {anterior.reais.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </span>
+                  ) : null}
+                  {anterior.detalhe && (
+                    <span
+                      className={cn(
+                        'block max-w-[200px] truncate min-[900px]:ml-auto',
+                        anterior.reais !== null ? 'text-xs text-texto-3' : 'text-sm text-texto-2',
+                      )}
+                    >
+                      {anterior.detalhe}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                <span className="text-texto-3">—</span>
+              )}
+            </div>
+          )}
           {resumo.cotacao && (
             <div className="min-w-0 tabular-nums min-[900px]:text-right">
               {melhor ? (
                 <>
-                  <span className="text-corpo text-texto" title={`Melhor cotação: ${melhor.fundo}`}>
+                  <span
+                    className={cn('text-corpo', abaixoDaAnterior ? 'font-medium text-aviso' : 'text-texto')}
+                    title={
+                      abaixoDaAnterior && anterior?.reais != null
+                        ? `Melhor cotação: ${melhor.fundo} — abaixo da oferta anterior (R$ ${anterior.reais.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`
+                        : `Melhor cotação: ${melhor.fundo}`
+                    }
+                  >
                     <span className="mr-[3px] text-texto-3">R$</span>
                     {melhor.reais.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </span>
                   {/* SÓ O FUNDO, SEM O DESÁGIO (pedido do dono, 30/11/2026). */}
-                  <span className="block text-xs text-texto-3">{melhor.fundo}</span>
+                  <span className="block text-xs text-texto-3">
+                    {melhor.fundo}
+                    {abaixoDaAnterior && <span className="text-aviso"> · abaixo da anterior</span>}
+                  </span>
                 </>
               ) : (
                 <span className="text-texto-3">—</span>
@@ -3846,6 +3891,7 @@ function CardCredito({
     )
   }
 
+  const anteriorDoCard = ofertaAnterior(lead)
   return (
     <article
       data-lead={lead.kommo_lead_id}
@@ -4314,6 +4360,21 @@ function CardCredito({
             <ExternalLink className={IC} aria-hidden />
             Abrir no Kommo
           </a>
+          {/* A OFERTA ANTERIOR (10/12/2026): o que o credor já recebeu de outro
+              comprador, em toda etapa — é o piso que a nossa oferta tem de vencer. */}
+          {anteriorDoCard && (
+            <Selo
+              tom="aviso"
+              icone={<History className={icSelo} aria-hidden />}
+              title={`Oferta anterior (campo do Kommo): ${anteriorDoCard.texto}`}
+              className="max-w-[360px]"
+            >
+              Oferta anterior:{' '}
+              {anteriorDoCard.reais !== null
+                ? `R$ ${anteriorDoCard.reais.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${anteriorDoCard.detalhe ? ` · ${anteriorDoCard.detalhe}` : ''}`
+                : anteriorDoCard.texto}
+            </Selo>
+          )}
           {/* AS PROPOSTAS CADASTRADAS, só para ver (Produção de proposta e
               Negociação): ao lado do "Abrir no Kommo", porque é o que se ia ver
               lá. Sem nenhuma, nada aparece. */}
@@ -6767,6 +6828,7 @@ export default function AnaliseCredito() {
   // fundos, onde a etapa trabalha com eles (a Remessa e a Em precificação).
   const colunasDoResumo: ColunasDoResumo = {
     valor: filtrados.some((l) => valorDoCard(l) !== null || devedorDoCard(l) !== null),
+    anterior: filtrados.some((l) => ofertaAnterior(l) !== null),
     cotacao: filtrados.some((l) => melhorCotacao(l) !== null),
     fundos: Boolean(abaAtual?.envioAosFundos) || etiquetasDaAba(abaAtual?.key).length > 0,
   }
@@ -6774,6 +6836,7 @@ export default function AnaliseCredito() {
     '28px',
     'minmax(200px,1fr)',
     colunasDoResumo.valor && 'auto',
+    colunasDoResumo.anterior && 'auto',
     colunasDoResumo.cotacao && 'auto',
     colunasDoResumo.fundos && 'auto',
     'auto',
@@ -7311,6 +7374,7 @@ export default function AnaliseCredito() {
                 <span />
                 <span>Credor · processo</span>
                 {colunasDoResumo.valor && <span className="text-right">Valor · devedor</span>}
+                {colunasDoResumo.anterior && <span className="text-right">Oferta anterior</span>}
                 {colunasDoResumo.cotacao && <span className="text-right">Melhor cotação</span>}
                 {colunasDoResumo.fundos && <span>Fundos</span>}
                 <span className="text-right">Na etapa</span>

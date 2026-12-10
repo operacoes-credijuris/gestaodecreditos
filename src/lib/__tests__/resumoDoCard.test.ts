@@ -6,6 +6,7 @@ import {
   desagio,
   devedorDaTriagem,
   melhorCotacao,
+  ofertaAnterior,
   situacaoDosFundos,
   valorDaTriagem,
 } from '@/lib/resumoDoCard'
@@ -185,5 +186,48 @@ describe('devedorDoCard', () => {
       devedorDoCard({ raw: { custom_fields_values: [{ field_name: 'Ente devedor (triagem)', values: [{ value: 'União' }] }] }, notas: [] })?.nome,
     ).toBe('União')
     expect(devedorDoCard({ raw: null, notas: [] })).toBeNull()
+  })
+})
+
+describe('ofertaAnterior', () => {
+  const oferta = (value: unknown) => ofertaAnterior(card([{ field_name: 'OFERTA ANTERIOR', values: [{ value }] }]))
+
+  it('lê o campo numérico ou o valor escrito inteiro', () => {
+    expect(oferta('150000')).toEqual({ texto: '150000', reais: 150000, detalhe: '' })
+    expect(oferta(98765.4)).toEqual({ texto: '98765.4', reais: 98765.4, detalhe: '' })
+    expect(oferta('R$ 120.000,00')?.reais).toBe(120000)
+    expect(oferta('1,2 mi')?.reais).toBe(1200000)
+  })
+
+  it('no texto livre, separa o valor do detalhe', () => {
+    expect(oferta('R$ 150.000,00 — PJUS, 20/11/2026')).toEqual({
+      texto: 'R$ 150.000,00 — PJUS, 20/11/2026',
+      reais: 150000,
+      detalhe: 'PJUS, 20/11/2026',
+    })
+    expect(oferta('Proposta da Precatur de 350 mil em novembro.')).toMatchObject({
+      reais: 350000,
+      detalhe: 'Proposta da Precatur de em novembro.',
+    })
+    expect(oferta('Ofereceram R$ 80.000,00.')).toMatchObject({ reais: 80000, detalhe: 'Ofereceram' })
+  })
+
+  it('com mais de um valor, fica o maior (a melhor oferta que o credor tem)', () => {
+    expect(oferta('PJUS R$ 100.000,00 / BTG R$ 120.000,00')?.reais).toBe(120000)
+  })
+
+  it('número solto (data, percentual, processo) não é dinheiro', () => {
+    expect(oferta('Recebeu oferta de 70% em 2025')).toEqual({
+      texto: 'Recebeu oferta de 70% em 2025',
+      reais: null,
+      detalhe: 'Recebeu oferta de 70% em 2025',
+    })
+  })
+
+  it('sem campo, vazio ou só traço: null', () => {
+    expect(ofertaAnterior(card([]))).toBeNull()
+    expect(ofertaAnterior({ raw: null })).toBeNull()
+    expect(oferta('')).toBeNull()
+    expect(oferta(' — ')).toBeNull()
   })
 })

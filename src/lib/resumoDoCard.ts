@@ -86,6 +86,65 @@ export function devedorDaTriagem(card: Pick<KommoLead, 'raw'>): DevedorDaTriagem
   return { nome: nomeLegivel(nome || t), esfera: m ? m[2].trim().toLowerCase() || null : null }
 }
 
+/**
+ * O nome do campo do Kommo com a OFERTA ANTERIOR (pedido do dono, 10/12/2026):
+ * a proposta que o credor já recebeu de outro comprador antes de chegar aqui.
+ * Fica na aba "Cotações/propostas", acima dos fundos. É o piso que a nossa
+ * oferta tem de vencer.
+ */
+export const CAMPO_OFERTA_ANTERIOR = 'Oferta anterior'
+
+export interface OfertaAnterior {
+  /** O que está no campo, como foi escrito. */
+  texto: string
+  /** O valor em reais, quando se lê um; null se o campo é só texto. */
+  reais: number | null
+  /** O resto do texto (quem ofereceu, quando…), sem o valor; vazio se não há. */
+  detalhe: string
+}
+
+/**
+ * Um VALOR EM DINHEIRO no meio de um texto: com "R$", com ponto de milhar
+ * ("120.000,00") ou com escala ("1,2 mi", "350 mil"). Número solto sem nada
+ * disso fica de fora — é data, percentual ou número de processo, não dinheiro.
+ */
+const DINHEIRO_NO_TEXTO =
+  /(?:r\s?\$\s?\d[\d.,]*(?:\s?(?:mil|mi|milh(?:[aã]o|[oõ]es))\b)?|\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?(?:\s?(?:mil|mi|milh(?:[aã]o|[oõ]es))\b)?|\d+(?:,\d{1,2})?\s?(?:mil|mi|milh(?:[aã]o|[oõ]es))\b)/gi
+
+/**
+ * A oferta anterior do card, ou null com o campo vazio. O campo pode ser número
+ * ("150000") ou texto livre ("R$ 150.000,00 — PJUS, 20/11"): o valor sai do
+ * texto inteiro ou, se não, do MAIOR valor em dinheiro escrito nele (a melhor
+ * oferta que o credor tem na mão), e o resto vira o detalhe.
+ */
+export function ofertaAnterior(card: Pick<KommoLead, 'raw'>): OfertaAnterior | null {
+  const v = valorDoCampo(card.raw?.custom_fields_values, CAMPO_OFERTA_ANTERIOR)
+  if (v === null || v === undefined || typeof v === 'boolean') return null
+  const texto = String(v).replace(/\s+/g, ' ').trim()
+  if (!texto || /^[-–—.]+$/.test(texto)) return null
+
+  const inteiro = typeof v === 'number' ? Math.round(v * 100) : lerReais(texto)
+  if (inteiro !== null && inteiro > 0) return { texto, reais: inteiro / 100, detalhe: '' }
+
+  let maior: { centavos: number; trecho: string } | null = null
+  for (const m of texto.matchAll(DINHEIRO_NO_TEXTO)) {
+    // O ponto ou a vírgula que fecha a frase não é do número ("R$ 150.000,00.").
+    const trecho = m[0].replace(/[.,]+$/, '')
+    const c = lerReais(trecho)
+    if (c !== null && c > 0 && (!maior || c > maior.centavos)) maior = { centavos: c, trecho }
+  }
+  if (!maior) return { texto, reais: null, detalhe: texto }
+  const detalhe = texto
+    .replace(maior.trecho, ' ')
+    .replace(/\s+/g, ' ')
+    // A pontuação que ficou solta onde o valor estava ("Ofereceram ." → "Ofereceram").
+    .replace(/\s+([.,;:])/g, '$1')
+    .replace(/^[\s\-–—|·,;:/().]+|[\s\-–—|·,;:/(]+$/g, '')
+    .replace(/^(.*?)[.,;:]$/, (_, t: string) => (/\s/.test(t) ? `${t}.` : t))
+    .trim()
+  return { texto, reais: maior.centavos / 100, detalhe }
+}
+
 export interface MelhorCotacao {
   fundo: string
   /** A proposta, em reais. */
