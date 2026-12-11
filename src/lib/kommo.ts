@@ -45,6 +45,7 @@ import {
   type DefAbaPrecatorio,
   type DefSubdivisao,
   type FundoDoEnvio,
+  type IconeDaSaida,
   type PapelDaAcao,
   FUNIL_PRECATORIO_EXTERNO,
   FUNIL_PRECATORIO_INTERNO,
@@ -172,7 +173,7 @@ export const ST_ELABORACAO_CONTRATOS = 107830051 // Elaboração de contratos
  * servidor recusava.
  */
 export type { DefAbaPrecatorio, DefSubdivisao, SubdivisaoPrecatorio }
-export type { AtoDoEnvio, FundoDoEnvio } from '../../supabase/functions/_shared/trilhasDoPrecatorio.ts'
+export type { AtoDoEnvio, FundoDoEnvio, IconeDaSaida } from '../../supabase/functions/_shared/trilhasDoPrecatorio.ts'
 
 /**
  * A aba do Interno onde a análise acontece, e as trilhas inteiras.
@@ -574,8 +575,10 @@ export interface AcaoTela {
   // 'secondary' É O TOM NEUTRO, e existe para a saída que PASSA ADIANTE sem
   // decidir nada — mandar para a revisão de outra pessoa não é aprovar. Sem ele
   // essa saída sairia no azul da aprovação, e as duas se confundiriam.
-  variant: 'primary' | 'secondary' | 'success' | 'warning' | 'danger'
+  variant: 'primary' | 'secondary' | 'success' | 'warning' | 'danger' | 'positivo'
   papel: PapelDaTela
+  /** O ícone próprio da saída, quando a etapa declara um — ver `IconeDaSaida`. */
+  icone?: IconeDaSaida
   /**
    * SÓ PARA ADMINISTRADOR — a regra de lançamento da onda 4 do redesenho
    * (02/10/2026).
@@ -1238,6 +1241,9 @@ export const ABAS_EXTERNO_SEM_TRABALHO: ReadonlySet<string> = new Set([
   // NA OBTENÇÃO DE DOCUMENTAÇÃO o crédito já foi vendido: o card tem só o botão
   // de certidões (ver `certidoes` na trilha), e não a diligência inteira.
   'ext-documentacao',
+  // A APROVAÇÃO DO FUNDO E A ESCRITURA (11/12/2026): só o botão que avança.
+  'ext-aprovacao-fundo',
+  'ext-escritura',
 ])
 
 /**
@@ -1484,6 +1490,7 @@ function montarAbasDoFunil(
         label: s.label,
         variant: s.variant ?? 'primary',
         papel: s.papel ?? 'aprovar',
+        ...(s.icone ? { icone: s.icone } : {}),
       })
     }
     // AS QUE INTERROMPEM SÃO DA TRILHA, e não da etapa — interromper leva sempre

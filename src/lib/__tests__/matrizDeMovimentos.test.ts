@@ -223,9 +223,10 @@ const MOVIMENTOS_EXTERNO: [string, Movimento[]][] = [
     ],
   ],
   ['ext-fechados', []],
-  ['ext-documentacao', []],
-  ['col-112341612', []],
-  ['col-112341616', []],
+  // A FORMALIZAÇÃO ANDA PELA PLATAFORMA (11/12/2026): um passo por coluna.
+  ['ext-documentacao', [['Enviar para aprovação do fundo', 112341612, 'validar']]],
+  ['ext-aprovacao-fundo', [['Fundo aprovou: ir para a escritura', 112341616, 'validar']]],
+  ['ext-escritura', [['Marcar como pago', 112006404, 'validar']]],
   ['col-112006404', []],
   ['ext-reprovados', []],
   ['col-111985976', []],
@@ -397,6 +398,9 @@ describe('lista de permissão do servidor — escrita por extenso', () => {
         111533992, // FECHADOS — desfecho da Negociação (botão na aba da Negociação)
         111985976, // NÃO FECHADO — desfecho da Negociação (botão na aba da Negociação)
         112346344, // SEM RESPOSTA — desfecho da Negociação (botão na aba da Negociação)
+        112341612, // AGUARDANDO APROVAÇÃO DO FUNDO — da Documentação (11/12/2026)
+        112341616, // REVISÃO/ASSINATURA DA ESCRITURA — da Aprovação do fundo
+        112006404, // PAGOS — o "Marcar como pago" da Escritura
       ]),
     )
   })
@@ -434,6 +438,9 @@ describe('lista de permissão do servidor — escrita por extenso', () => {
         'FECHADOS',
         'NÃO FECHADO',
         'SEM RESPOSTA',
+        'AGUARDANDO APROVAÇÃO DO FUNDO',
+        'REVISÃO/ASSINATURA DA ESCRITURA',
+        'PAGOS',
       ]),
     )
   })

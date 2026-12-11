@@ -34,7 +34,15 @@ export const FUNIL_PRECATORIO_INTERNO = 14439512
 export const FUNIL_PRECATORIO_EXTERNO = 14439516
 
 /** O tom do botão de uma saída — o mesmo vocabulário dos botões da plataforma. */
-export type VarianteDeAcao = 'primary' | 'secondary' | 'success' | 'warning' | 'danger'
+export type VarianteDeAcao = 'primary' | 'secondary' | 'success' | 'warning' | 'danger' | 'positivo'
+
+/**
+ * O ÍCONE PRÓPRIO DE UMA SAÍDA (11/12/2026, pedido do dono): nas colunas da
+ * formalização o papel não diz o bastante — "aprovar" vale tanto para a
+ * escritura quanto para o pagamento —, e o botão precisa dizer de relance do
+ * que se trata. Sem ele, vale o ícone do papel.
+ */
+export type IconeDaSaida = 'fundo' | 'escritura' | 'pago'
 
 /**
  * O QUE A AÇÃO FAZ, independente de para qual coluna ela move.
@@ -72,6 +80,8 @@ export interface SaidaDaEtapa {
   variant?: VarianteDeAcao
   /** Omitido, é `aprovar` — a saída positiva é a regra, as outras a exceção. */
   papel?: PapelDaAcao
+  /** O ícone do botão, quando o do papel não basta — ver `IconeDaSaida`. */
+  icone?: IconeDaSaida
 }
 
 /**
@@ -855,6 +865,57 @@ export const TRILHAS_PRECATORIO: DefSubdivisao[] = [
         label: 'Documentação',
         colunaKommo: 'OBTENÇÃO DE DOCUMENTAÇÃO', statusId: 112341608,
         descricaoVazia: 'Nenhum crédito em obtenção de documentação.',
+        // A FORMALIZAÇÃO ANDA PELA PLATAFORMA (11/12/2026, pedido do dono): cada
+        // coluna ganha UM botão próprio, com ícone que diz o passo — o banco do
+        // fundo, a escritura, o dinheiro —, e não o "Concluir". O card só anda
+        // para a frente (`interrompe: false`): diligência e recusa já ficaram
+        // para trás, na qualificação e na revisão.
+        saidas: [
+          {
+            colunaKommo: 'AGUARDANDO APROVAÇÃO DO FUNDO',
+            statusId: 112341612,
+            label: 'Enviar para aprovação do fundo',
+            variant: 'secondary',
+            papel: 'validar',
+            icone: 'fundo',
+          },
+        ],
+        interrompe: false,
+        desfechoAgrupado: false,
+      },
+      {
+        key: 'ext-aprovacao-fundo',
+        label: 'Aprovação do fundo',
+        colunaKommo: 'AGUARDANDO APROVAÇÃO DO FUNDO', statusId: 112341612,
+        descricaoVazia: 'Nenhum crédito aguardando a aprovação do fundo.',
+        saidas: [
+          {
+            colunaKommo: 'REVISÃO/ASSINATURA DA ESCRITURA',
+            statusId: 112341616,
+            label: 'Fundo aprovou: ir para a escritura',
+            variant: 'secondary',
+            // `validar`, E NÃO `aprovar`: o crédito já foi aprovado lá atrás; aqui
+            // ele só passa de etapa — e `aprovar` abriria a janela com o resumo
+            // da análise preenchido, que não diz nada a quem cuida da escritura.
+            papel: 'validar',
+            icone: 'escritura',
+          },
+        ],
+        interrompe: false,
+        desfechoAgrupado: false,
+      },
+      {
+        key: 'ext-escritura',
+        label: 'Escritura',
+        colunaKommo: 'REVISÃO/ASSINATURA DA ESCRITURA', statusId: 112341616,
+        descricaoVazia: 'Nenhum crédito em revisão ou assinatura da escritura.',
+        // O VERDE DO DINHEIRO: é o fim feliz do crédito, e o único botão da
+        // plataforma nesse tom.
+        saidas: [
+          { colunaKommo: 'PAGOS', statusId: 112006404, label: 'Marcar como pago', variant: 'positivo', papel: 'validar', icone: 'pago' },
+        ],
+        interrompe: false,
+        desfechoAgrupado: false,
       },
     ],
     // AS COLUNAS COM FUNÇÃO NA PLATAFORMA. As outras do kanban — a entrada, a

@@ -65,6 +65,7 @@ import {
   ClipboardCheck,
   RefreshCw,
   Landmark,
+  Banknote,
   Handshake,
   Pencil,
   Loader2,
@@ -123,6 +124,7 @@ import {
   guardarEdicaoLocal,
   type TomDaTag,
   type AcaoTela,
+  type IconeDaSaida,
   type SubdivisaoPrecatorio,
   lerCadastroDoCard,
   lerTituloCard,
@@ -714,6 +716,17 @@ const ICONES: Record<PapelDaTela, ReactNode> = {
   // O "FECHADO!" DA NEGOCIAÇÃO (onda 4): o aperto de mão da amostra — o cedente
   // aceitou, e isso não é a aprovação do crédito.
   fechar: <Handshake className="h-[16px] w-[16px]" aria-hidden />,
+}
+
+/**
+ * O ÍCONE PRÓPRIO DA SAÍDA, quando a etapa declara um (11/12/2026): na
+ * formalização do Externo, o banco do fundo, a escritura e o dinheiro dizem o
+ * passo de relance — o que importa na linha resumida, onde só o ícone aparece.
+ */
+const ICONES_DA_SAIDA: Record<IconeDaSaida, ReactNode> = {
+  fundo: <Landmark className="h-[16px] w-[16px]" aria-hidden />,
+  escritura: <FileSignature className="h-[16px] w-[16px]" aria-hidden />,
+  pago: <Banknote className="h-[16px] w-[16px]" aria-hidden />,
 }
 
 /**
@@ -3646,8 +3659,11 @@ function CardCredito({
                 key={a.statusId}
                 size="sm"
                 variant={a.variant}
-                className={BTN}
-                icon={ICONES[a.papel]}
+                // A SAÍDA COM ÍCONE PRÓPRIO É A AÇÃO QUE AVANÇA a formalização: no
+                // azul da marca, como o "Escolher proposta" (AP2) — menos o "Pago",
+                // que tem o verde dele.
+                className={cn(BTN, a.icone && a.variant === 'secondary' && ACAO_DA_ETAPA)}
+                icon={a.icone ? ICONES_DA_SAIDA[a.icone] : ICONES[a.papel]}
                 onClick={() => onAcao(lead, a)}
                 loading={statusEmAndamento === a.statusId}
                 disabled={ocupado}

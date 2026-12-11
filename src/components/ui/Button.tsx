@@ -11,6 +11,7 @@ type Variant =
   | 'dangerOutline'
   | 'success'
   | 'warning'
+  | 'positivo'
 type Size = 'sm' | 'md' | 'lg'
 
 /**
@@ -77,6 +78,9 @@ const variants: Record<Variant, string> = {
   // O aviso da amostra é PÁLIDO (fundo de aviso, texto âmbar escuro), e não o
   // laranja cheio de antes: cheio, ele brigava com o vermelho de perigo.
   warning: 'border-aviso-borda bg-aviso-fundo text-aviso hover:brightness-95',
+  // O VERDE DO "PAGO" (11/12/2026): cheio, para se destacar na fileira — é o
+  // fim feliz do crédito, e o único botão nesse tom.
+  positivo: 'bg-sucesso-cheio text-white hover:brightness-105',
 }
 
 // AS ALTURAS DE CONTROLE (auditoria visual, §0.2): o `md` tem 36px, a mesma

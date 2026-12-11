@@ -94,8 +94,8 @@ const MATRIZ: Linha[] = [
   ['Precatório', 'externo', 'col-112339984', 'NEGOCIAÇÃO', 'nenhum'],
   ['Precatório', 'externo', 'ext-fechados', 'FECHADOS', 'nenhum'],
   ['Precatório', 'externo', 'ext-documentacao', 'OBTENÇÃO DE DOCUMENTAÇÃO', 'nenhum'],
-  ['Precatório', 'externo', 'col-112341612', 'AGUARDANDO APROVAÇÃO DO FUNDO', 'nenhum'],
-  ['Precatório', 'externo', 'col-112341616', 'REVISÃO/ASSINATURA DA ESCRITURA', 'nenhum'],
+  ['Precatório', 'externo', 'ext-aprovacao-fundo', 'AGUARDANDO APROVAÇÃO DO FUNDO', 'nenhum'],
+  ['Precatório', 'externo', 'ext-escritura', 'REVISÃO/ASSINATURA DA ESCRITURA', 'nenhum'],
   ['Precatório', 'externo', 'col-112006404', 'PAGOS', 'nenhum'],
   ['Precatório', 'externo', 'ext-reprovados', 'REPROVADOS', 'nenhum'],
   ['Precatório', 'externo', 'col-111985976', 'NÃO FECHADO', 'nenhum'],
@@ -153,7 +153,7 @@ describe('botoesDaAba — a matriz de hoje', () => {
       ...RPV('externo'),
       // NO INTERNO, o kanban de 02/10/2026 da exibição do front: as mesmas 13 abas.
       ...MATRIZ.filter((l) => l[0] === 'Precatório' && l[1] === 'interno'),
-      // NO EXTERNO, as dez que a trilha declara, na ordem e com os rótulos dela.
+      // NO EXTERNO, as doze que a trilha declara, na ordem e com os rótulos dela.
       ['Precatório', 'externo', 'ext-qualificacao', 'Qualificação', 'dd'],
       ['Precatório', 'externo', 'ext-revisao', 'Revisão', 'dd'],
       ['Precatório', 'externo', 'ext-memorando', 'Memorando', 'nenhum'],
@@ -164,6 +164,9 @@ describe('botoesDaAba — a matriz de hoje', () => {
       ['Precatório', 'externo', 'ext-apresentacao', 'Proposta', 'nenhum'],
       ['Precatório', 'externo', 'ext-fechados', 'Fechados', 'nenhum'],
       ['Precatório', 'externo', 'ext-documentacao', 'Documentação', 'nenhum'],
+      // + as duas da formalização que andam pela plataforma (11/12/2026).
+      ['Precatório', 'externo', 'ext-aprovacao-fundo', 'Aprovação do fundo', 'nenhum'],
+      ['Precatório', 'externo', 'ext-escritura', 'Escritura', 'nenhum'],
     ])
   })
 })

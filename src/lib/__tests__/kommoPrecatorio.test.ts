@@ -381,7 +381,8 @@ describe('destinos que o servidor aceita', () => {
     expect(destinoPermitido(FUNIL_PRECATORIO_EXTERNO, 111533988, 'PROPOSTA AO CEDENTE')).toBe(true)
     expect(destinoPermitido(FUNIL_PRECATORIO_EXTERNO, 111534212, 'RECUSADOS')).toBe(true)
     expect(destinoPermitido(FUNIL_PRECATORIO_EXTERNO, 111533964, 'Etapa de leads de entrada')).toBe(false)
-    expect(destinoPermitido(FUNIL_PRECATORIO_EXTERNO, 112006404, 'PAGOS')).toBe(false)
+    // PAGOS É DESTINO DESDE 11/12/2026: o "Marcar como pago" da escritura.
+    expect(destinoPermitido(FUNIL_PRECATORIO_EXTERNO, 112006404, 'PAGOS')).toBe(true)
   })
 
   it('funil que não é de precatório não tem destino nenhum', () => {
@@ -567,11 +568,11 @@ describe('abas da trilha Externa', () => {
     expect(chave.get('EM PRECIFICAÇÃO')).toBe(ABA_EM_PRECIFICACAO_EXTERNO)
     expect(chave.get('REPROVADOS')).toBe(ABA_REPROVADOS_EXTERNO)
     expect(chave.get('OBTENÇÃO DE DOCUMENTAÇÃO')).toBe('ext-documentacao')
+    expect(chave.get('AGUARDANDO APROVAÇÃO DO FUNDO')).toBe('ext-aprovacao-fundo')
+    expect(chave.get('REVISÃO/ASSINATURA DA ESCRITURA')).toBe('ext-escritura')
     const soLeitura = abas.filter((a) => a.soLeitura).map((a) => a.label)
     expect(soLeitura).toEqual([
       'NEGOCIAÇÃO',
-      'AGUARDANDO APROVAÇÃO DO FUNDO',
-      'REVISÃO/ASSINATURA DA ESCRITURA',
       'PAGOS',
       'NÃO FECHADO',
     ])
@@ -786,7 +787,10 @@ describe('abas da trilha Externa', () => {
     const doc = abas.find((a) => a.key === 'ext-documentacao')!
     expect(doc.statusIds).toEqual([idExt('OBTENÇÃO DE DOCUMENTAÇÃO')])
     expect(doc.certidoes).toBe(true)
-    expect(doc.acoes).toEqual([])
+    // E O BOTÃO QUE AVANÇA (11/12/2026): para a aprovação do fundo.
+    expect(doc.acoes.map((x) => [x.label, x.statusId, x.icone])).toEqual([
+      ['Enviar para aprovação do fundo', idExt('AGUARDANDO APROVAÇÃO DO FUNDO'), 'fundo'],
+    ])
     expect(ABAS_EXTERNO_SEM_TRABALHO.has('ext-documentacao')).toBe(true)
     const prec = abas.find((a) => a.key === ABA_EM_PRECIFICACAO_EXTERNO)!
     expect(prec.certidoes).toBe(true)
@@ -796,8 +800,28 @@ describe('abas da trilha Externa', () => {
     )
   })
 
+  /**
+   * A FORMALIZAÇÃO ANDA PELA PLATAFORMA (11/12/2026): um botão próprio em cada
+   * coluna, só para a frente, com o ícone do passo — e o "Pago" no verde.
+   */
+  const FORMALIZACAO = ['ext-documentacao', 'ext-aprovacao-fundo', 'ext-escritura']
+  it('a formalização anda um passo por coluna, sem diligência nem recusa', () => {
+    const passo = (k: string) => abas.find((a) => a.key === k)!.acoes.map((x) => [x.label, x.statusId, x.papel, x.variant, x.icone])
+    expect(passo('ext-aprovacao-fundo')).toEqual([
+      ['Fundo aprovou: ir para a escritura', idExt('REVISÃO/ASSINATURA DA ESCRITURA'), 'validar', 'secondary', 'escritura'],
+    ])
+    expect(passo('ext-escritura')).toEqual([['Marcar como pago', idExt('PAGOS'), 'validar', 'positivo', 'pago']])
+    for (const k of FORMALIZACAO) {
+      const aba = abas.find((a) => a.key === k)!
+      expect(aba.desfechoAgrupado, k).toBe(false)
+      expect(ABAS_EXTERNO_SEM_TRABALHO.has(k), k).toBe(true)
+    }
+  })
+
   it('as demais abas do Externo não oferecem desfecho', () => {
-    for (const aba of abas.filter((a) => !DECISORIAS.includes(a.key) && a.key !== 'ext-diligencia')) {
+    for (const aba of abas.filter(
+      (a) => !DECISORIAS.includes(a.key) && a.key !== 'ext-diligencia' && !FORMALIZACAO.includes(a.key),
+    )) {
       expect(aba.acoes, aba.label).toEqual([])
     }
   })
