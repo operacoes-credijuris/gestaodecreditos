@@ -226,6 +226,17 @@ describe('ofertaAnterior', () => {
 
   it('sem campo, vazio ou só traço: null', () => {
     expect(ofertaAnterior(card([]))).toBeNull()
+    // "OFERTA EXTERNA" (11/12/2026): o campo renomeado no Kommo também vale — e
+    // o nome novo vem antes do antigo.
+    expect(ofertaAnterior(card([{ field_name: 'Oferta externa', values: [{ value: 'R$ 90.000,00' }] }]))?.reais).toBe(90000)
+    expect(
+      ofertaAnterior(
+        card([
+          { field_name: 'Oferta anterior', values: [{ value: 'R$ 50.000,00' }] },
+          { field_name: 'Oferta externa', values: [{ value: 'R$ 70.000,00' }] },
+        ]),
+      )?.reais,
+    ).toBe(70000)
     expect(ofertaAnterior({ raw: null })).toBeNull()
     expect(oferta('')).toBeNull()
     expect(oferta(' — ')).toBeNull()

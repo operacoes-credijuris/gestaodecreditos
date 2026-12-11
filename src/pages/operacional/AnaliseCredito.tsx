@@ -3820,7 +3820,7 @@ function CardCredito({
             // melhor cotação, porque é com as duas que ela se compara.
             <div className="min-w-0 tabular-nums min-[900px]:text-right">
               {anterior ? (
-                <span title={`Oferta anterior (campo do Kommo): ${anterior.texto}`}>
+                <span title={`Oferta externa (campo do Kommo): ${anterior.texto}`}>
                   {anterior.reais !== null ? (
                     <span className="text-corpo text-texto">
                       <span className="mr-[3px] text-texto-3">R$</span>
@@ -3851,7 +3851,7 @@ function CardCredito({
                     className={cn('text-corpo', abaixoDaAnterior ? 'font-medium text-aviso' : 'text-texto')}
                     title={
                       abaixoDaAnterior && anterior?.reais != null
-                        ? `Melhor cotação: ${melhor.fundo} — abaixo da oferta anterior (R$ ${anterior.reais.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`
+                        ? `Melhor cotação: ${melhor.fundo} — abaixo da oferta externa (R$ ${anterior.reais.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`
                         : `Melhor cotação: ${melhor.fundo}`
                     }
                   >
@@ -3861,7 +3861,7 @@ function CardCredito({
                   {/* SÓ O FUNDO, SEM O DESÁGIO (pedido do dono, 30/11/2026). */}
                   <span className="block text-xs text-texto-3">
                     {melhor.fundo}
-                    {abaixoDaAnterior && <span className="text-aviso"> · abaixo da anterior</span>}
+                    {abaixoDaAnterior && <span className="text-aviso"> · abaixo da externa</span>}
                   </span>
                 </>
               ) : (
@@ -4389,10 +4389,10 @@ function CardCredito({
             <Selo
               tom="aviso"
               icone={<History className={icSelo} aria-hidden />}
-              title={`Oferta anterior (campo do Kommo): ${anteriorDoCard.texto}`}
+              title={`Oferta externa (campo do Kommo): ${anteriorDoCard.texto}`}
               className="max-w-[360px]"
             >
-              Oferta anterior:{' '}
+              Oferta externa:{' '}
               {anteriorDoCard.reais !== null
                 ? `R$ ${anteriorDoCard.reais.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${anteriorDoCard.detalhe ? ` · ${anteriorDoCard.detalhe}` : ''}`
                 : anteriorDoCard.texto}
@@ -7400,7 +7400,7 @@ export default function AnaliseCredito() {
                 <span />
                 <span>Credor · processo</span>
                 {colunasDoResumo.valor && <span className="text-right">Valor · devedor</span>}
-                {colunasDoResumo.anterior && <span className="text-right">Oferta anterior</span>}
+                {colunasDoResumo.anterior && <span className="text-right">Oferta externa</span>}
                 {colunasDoResumo.cotacao && <span className="text-right">Melhor cotação</span>}
                 {colunasDoResumo.fundos && <span>Fundos</span>}
                 <span className="text-right">Na etapa</span>

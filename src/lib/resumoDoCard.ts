@@ -94,6 +94,13 @@ export function devedorDaTriagem(card: Pick<KommoLead, 'raw'>): DevedorDaTriagem
  */
 export const CAMPO_OFERTA_ANTERIOR = 'Oferta anterior'
 
+/**
+ * "OFERTA EXTERNA" NA TELA (11/12/2026, pedido do dono): é o mesmo dado, com o
+ * nome novo. Se o campo do Kommo for renomeado também, a leitura segue — vale o
+ * nome novo e, na falta dele, o antigo.
+ */
+export const CAMPOS_DA_OFERTA_EXTERNA = ['Oferta externa', CAMPO_OFERTA_ANTERIOR] as const
+
 export interface OfertaAnterior {
   /** O que está no campo, como foi escrito. */
   texto: string
@@ -118,7 +125,9 @@ const DINHEIRO_NO_TEXTO =
  * oferta que o credor tem na mão), e o resto vira o detalhe.
  */
 export function ofertaAnterior(card: Pick<KommoLead, 'raw'>): OfertaAnterior | null {
-  const v = valorDoCampo(card.raw?.custom_fields_values, CAMPO_OFERTA_ANTERIOR)
+  const v = CAMPOS_DA_OFERTA_EXTERNA.map((n) => valorDoCampo(card.raw?.custom_fields_values, n)).find(
+    (x) => x !== null && x !== undefined && String(x).trim() !== '',
+  )
   if (v === null || v === undefined || typeof v === 'boolean') return null
   const texto = String(v).replace(/\s+/g, ' ').trim()
   if (!texto || /^[-–—.]+$/.test(texto)) return null
