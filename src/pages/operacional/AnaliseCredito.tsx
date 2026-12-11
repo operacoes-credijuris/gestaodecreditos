@@ -6828,7 +6828,10 @@ export default function AnaliseCredito() {
   // fundos, onde a etapa trabalha com eles (a Remessa e a Em precificação).
   const colunasDoResumo: ColunasDoResumo = {
     valor: filtrados.some((l) => valorDoCard(l) !== null || devedorDoCard(l) !== null),
-    anterior: filtrados.some((l) => ofertaAnterior(l) !== null),
+    // A OFERTA ANTERIOR SEMPRE À VISTA (pedido do dono, 11/12/2026): escondida
+    // quando nenhum card a tinha, a coluna parecia não existir — e ninguém sabia
+    // onde ela ia aparecer. Sem o campo preenchido, a linha mostra "—".
+    anterior: true,
     cotacao: filtrados.some((l) => melhorCotacao(l) !== null),
     fundos: Boolean(abaAtual?.envioAosFundos) || etiquetasDaAba(abaAtual?.key).length > 0,
   }
