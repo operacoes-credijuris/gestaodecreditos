@@ -706,6 +706,75 @@ export function campoDoFundo(
   return { ok: true, campo }
 }
 
+// ------------------------------------------------------------------ a oferta externa
+
+/**
+ * OS NOMES DO CAMPO DA OFERTA EXTERNA, na ordem de preferência (11/12/2026): o
+ * campo nasceu "Oferta anterior" no Kommo (10/12/2026) e a tela passou a chamá-lo
+ * "Oferta externa". Vale o nome novo, se alguém o renomear; senão, o antigo.
+ */
+export const NOMES_DA_OFERTA_EXTERNA = ['Oferta externa', 'Oferta anterior'] as const
+
+/** O tamanho máximo do texto (o Kommo guarda até 256 caracteres num campo de texto). */
+export const LIMITE_DA_OFERTA_EXTERNA = 250
+
+/**
+ * O CAMPO DA OFERTA EXTERNA entre os campos de lead da conta, pelo nome — o
+ * mesmo jeito de achar o campo de um fundo (`campoDoFundo`): de preferência no
+ * grupo "Cotações/propostas", e recusando o ambíguo e o que não aceita texto.
+ */
+export function campoDaOfertaExterna(
+  campos: readonly CampoDoKommo[],
+  grupos: readonly GrupoDoKommo[],
+): { ok: true; campo: CampoDoKommo } | { ok: false; erro: string } {
+  const doGrupo = new Set(grupos.filter((g) => ehGrupoDasCotacoes(g.name)).map((g) => g.id))
+  for (const nome of NOMES_DA_OFERTA_EXTERNA) {
+    const k = chaveDoNome(nome)
+    const candidatos = campos.filter((c) => chaveDoNome(c.name) === k)
+    if (candidatos.length === 0) continue
+    const noGrupo = candidatos.filter((c) => c.group_id != null && doGrupo.has(c.group_id))
+    const escolhidos = noGrupo.length > 0 ? noGrupo : candidatos
+    if (escolhidos.length > 1) {
+      return { ok: false, erro: `Há ${escolhidos.length} campos chamados "${nome}" no Kommo, e não sei em qual gravar. Deixe um só.` }
+    }
+    const campo = escolhidos[0]
+    if (!TIPOS_QUE_ACEITAM_TEXTO.includes(campo.type)) {
+      return {
+        ok: false,
+        erro: `O campo "${campo.name}" do Kommo é do tipo "${campo.type}", que não aceita texto livre. Troque-o por um campo de texto.`,
+      }
+    }
+    return { ok: true, campo }
+  }
+  return {
+    ok: false,
+    erro:
+      `Falta no Kommo o campo "Oferta externa" (ou "Oferta anterior") no grupo "${NOME_DO_GRUPO_DAS_COTACOES}" do card. ` +
+      'Crie o campo (de texto) e tente de novo.',
+  }
+}
+
+/** O texto como vai ao campo: espaços juntados; vazio quer dizer apagar. */
+export function textoDaOfertaExterna(v: unknown): { ok: true; texto: string } | { ok: false; erro: string } {
+  if (v !== null && v !== undefined && typeof v !== 'string') return { ok: false, erro: 'A oferta externa precisa ser um texto.' }
+  const texto = String(v ?? '').replace(/\s+/g, ' ').trim()
+  if (texto.length > LIMITE_DA_OFERTA_EXTERNA) {
+    return { ok: false, erro: `A oferta externa passa de ${LIMITE_DA_OFERTA_EXTERNA} caracteres; resuma.` }
+  }
+  return { ok: true, texto }
+}
+
+/** Os campos do card com a oferta trocada (ou tirada, com o texto vazio): o espelho sem reler o Kommo. */
+export function comOfertaExternaGravada(
+  campos: readonly ValorDeCampo[] | null | undefined,
+  campo: CampoDoKommo,
+  texto: string,
+): ValorDeCampo[] {
+  const outros = (campos ?? []).filter((c) => Number(c?.field_id) !== Number(campo.id))
+  if (!texto) return outros
+  return [...outros, { field_id: campo.id, field_name: campo.name, values: [{ value: texto }] } as ValorDeCampo]
+}
+
 // ------------------------------------------------------------------ a leitura do card
 
 /** Um valor de campo, como vem em `custom_fields_values` do lead (o que usamos). */

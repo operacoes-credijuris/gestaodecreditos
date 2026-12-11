@@ -85,6 +85,9 @@ import { FUNIL_RPV } from '../_shared/autosParaOKommo.ts'
 import {
   type CampoDoKommo,
   campoDoFundo,
+  campoDaOfertaExterna,
+  comOfertaExternaGravada,
+  textoDaOfertaExterna,
   formatarReais,
   spreadDaCotacao,
   comCotacaoGravada,
@@ -154,6 +157,140 @@ async function camposDaConta(base: string, headers: Record<string, string>, forc
   }
   mapaDosCampos = { base, em: agora, ...(await lerCamposDaConta(base, headers)) }
   return mapaDosCampos
+}
+
+/**
+ * A OFERTA EXTERNA, EDITADA PELA PLATAFORMA (`acao: 'oferta-externa'`,
+ * 11/12/2026, pedido do dono): o que o credor já recebeu de outro comprador.
+ * Grava o texto no campo "Oferta externa" (ou "Oferta anterior") do grupo
+ * "Cotações/propostas"; texto vazio apaga. Nenhuma etiqueta é tocada.
+ *
+ *   { "leadId": 15269795, "acao": "oferta-externa", "texto": "R$ 150.000,00 — PJUS, 20/11" }
+ */
+async function gravarOfertaExterna(
+  caller: { id: string; email?: string | null },
+  leadId: number,
+  valor: unknown,
+): Promise<Response> {
+  const t = textoDaOfertaExterna(valor)
+  if (!t.ok) return jsonResponse({ error: t.erro, gravado: false }, 400)
+  const texto = t.texto
+
+  const svc = serviceClient()
+  const { data: espelho } = await svc
+    .from('kommo_leads')
+    .select('pipeline_id, raw')
+    .eq('kommo_lead_id', leadId)
+    .maybeSingle()
+  if (!espelho) return jsonResponse({ error: 'Card não encontrado no espelho local.', gravado: false }, 404)
+  // OS FUNIS DA ANÁLISE DE CRÉDITO: os de precatório e o RPV — os mesmos do "cotar".
+  const funil = Number(espelho.pipeline_id)
+  if (!trilhaDoPipeline(funil) && funil !== FUNIL_RPV) {
+    return jsonResponse({ error: 'Este card não é de um funil da Análise de crédito.', gravado: false }, 400)
+  }
+
+  const conta = await contaKommo()
+  if (!conta) return jsonResponse({ error: 'Kommo não configurado.', gravado: false }, 400)
+  const base = `https://${conta.subdominio}.kommo.com/api/v4`
+  const headers = {
+    Authorization: `Bearer ${conta.token}`,
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+  }
+
+  let campo: CampoDoKommo
+  try {
+    let mapa = await camposDaConta(base, headers)
+    let achado = campoDaOfertaExterna(mapa.campos, mapa.grupos)
+    if (!achado.ok && Date.now() - mapa.em > RELEITURA_MINIMA_MS) {
+      mapa = await camposDaConta(base, headers, true)
+      achado = campoDaOfertaExterna(mapa.campos, mapa.grupos)
+    }
+    if (!achado.ok) return jsonResponse({ error: achado.erro, codigo: 'campo-da-oferta', gravado: false }, 400)
+    campo = achado.campo
+  } catch (e) {
+    return jsonResponse({ error: `${(e as Error).message} Nada foi gravado no card.`, gravado: false }, 502)
+  }
+
+  const rawAntes = ((espelho as { raw?: Record<string, unknown> | null }).raw ?? {}) as {
+    custom_fields_values?: ValorDeCampo[] | null
+  }
+  const antes = String(
+    (rawAntes.custom_fields_values ?? []).find((c) => Number(c?.field_id) === Number(campo.id))?.values?.[0]?.value ?? '',
+  ).trim()
+  if (antes === texto) {
+    return jsonResponse({ ok: true, aviso: null, mensagem: 'Nada mudou.', campos: rawAntes.custom_fields_values ?? [] })
+  }
+
+  // O PATCH SÓ COM O CAMPO; `values: null` é como a API do Kommo esvazia um campo.
+  const res = await kommoFetch(
+    `${base}/leads/${leadId}`,
+    {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({
+        custom_fields_values: [{ field_id: campo.id, values: texto ? [{ value: texto }] : null }],
+      }),
+    },
+    { idempotente: true },
+  )
+  if (!res.ok) {
+    return jsonResponse(
+      {
+        error: `Kommo recusou a oferta externa (HTTP ${res.status}); nada foi gravado no card.`,
+        detalhe: (await res.text().catch(() => '')).slice(0, 300),
+        gravado: false,
+      },
+      502,
+    )
+  }
+
+  let campos: ValorDeCampo[] | null = null
+  try {
+    const r = await kommoFetch(`${base}/leads/${leadId}`, { headers })
+    if (r.ok) {
+      const lead = (await r.json()) as { custom_fields_values?: ValorDeCampo[] | null }
+      campos = Array.isArray(lead?.custom_fields_values) ? lead.custom_fields_values : []
+    }
+  } catch { /* fica o cálculo local */ }
+  if (!campos) campos = comOfertaExternaGravada(rawAntes.custom_fields_values, campo, texto)
+  let aviso: string | null = null
+  const { error: eEspelho } = await svc
+    .from('kommo_leads')
+    .update({ raw: { ...rawAntes, custom_fields_values: campos } })
+    .eq('kommo_lead_id', leadId)
+  if (eEspelho) {
+    aviso = `A oferta externa foi gravada no Kommo, mas o espelho local não atualizou (${String(eEspelho.message ?? '').slice(0, 120)}); corrige no próximo sync.`
+  }
+
+  // QUEM FEZ, no card.
+  const { data: perfil } = await svc.from('profiles').select('nome, email').eq('id', caller.id).maybeSingle()
+  const autor = perfil?.nome?.trim() || perfil?.email || caller.email || 'usuário do sistema'
+  const verbo = !texto ? 'apagada' : antes ? 'alterada' : 'registrada'
+  const nota = texto ? `Oferta externa ${verbo} por ${autor}: ${texto}.` : `Oferta externa ${verbo} por ${autor} (era: ${antes}).`
+  try {
+    const resNota = await kommoFetch(`${base}/leads/notes`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify([
+        {
+          entity_id: leadId,
+          note_type: 'service_message',
+          params: { service: SERVICO, text: nota },
+          is_need_to_trigger_digital_pipeline: false,
+        },
+      ]),
+    })
+    if (!resNota.ok) {
+      const motivo = `A oferta externa foi gravada, mas o registro de quem a gravou não subiu (HTTP ${resNota.status}).`
+      aviso = aviso ? `${aviso} ${motivo}` : motivo
+    }
+  } catch {
+    const motivo = 'A oferta externa foi gravada, mas o registro de quem a gravou não subiu (falha de rede).'
+    aviso = aviso ? `${aviso} ${motivo}` : motivo
+  }
+
+  return jsonResponse({ ok: true, aviso, mensagem: `Oferta externa ${verbo}.`, campos })
 }
 
 /**
@@ -275,10 +412,13 @@ Deno.serve(async (req: Request) => {
       etiqueta?: string
       acao?: string
       cotacao?: unknown
+      texto?: unknown
     }
     const leadId = Number(body.leadId)
     const acao = String(body.acao ?? '')
     if (!leadId) return jsonResponse({ error: 'Informe leadId.' }, 400)
+    // A OFERTA EXTERNA não passa por etiqueta nenhuma (ver `gravarOfertaExterna`).
+    if (acao === 'oferta-externa') return await gravarOfertaExterna(caller, leadId, body.texto)
     if (acao !== 'adicionar' && acao !== 'remover' && acao !== 'cotar') {
       return jsonResponse({ error: 'A ação precisa ser "adicionar", "remover" ou "cotar".' }, 400)
     }

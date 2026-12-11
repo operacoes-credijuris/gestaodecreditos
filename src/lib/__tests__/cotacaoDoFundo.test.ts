@@ -11,6 +11,9 @@ import { describe, it, expect } from 'vitest'
 import {
   calcularSpread,
   campoDoFundo,
+  campoDaOfertaExterna,
+  comOfertaExternaGravada,
+  textoDaOfertaExterna,
   chaveDoNome,
   comCotacaoGravada,
   cotacoesDoCard,
@@ -877,5 +880,60 @@ describe('spreadGravadoSobreAProposta', () => {
     if (!v.ok) return
     expect(textoDaCotacao(v.cotacao)).toBe('R$ 210.022,57 / R$ 37.062,81 (Spread de 15%)')
     expect(resumoDoSpread(v.cotacao)?.comissao).toBe('Comissão (15% sobre a proposta de R$ 247.085,38): R$ 37.062,81')
+  })
+})
+
+describe('a oferta externa, editada pela plataforma (11/12/2026)', () => {
+  const grupos = [
+    { id: 'leads_1', name: 'Principal' },
+    { id: 'leads_9', name: 'Cotações/propostas' },
+  ]
+  const campo = (id: number, name: string, group_id: string | null = 'leads_9', type = 'text'): CampoDoKommo => ({
+    id,
+    name,
+    type,
+    group_id,
+  })
+
+  it('acha o campo "Oferta anterior" de hoje, e prefere o "Oferta externa" se existir', () => {
+    const r1 = campoDaOfertaExterna([campo(1, 'PJUS'), campo(2, 'Oferta anterior')], grupos)
+    expect(r1.ok && r1.campo.id).toBe(2)
+    const r2 = campoDaOfertaExterna([campo(2, 'Oferta anterior'), campo(3, 'OFERTA EXTERNA')], grupos)
+    expect(r2.ok && r2.campo.id).toBe(3)
+  })
+
+  it('o do grupo das cotações ganha do homônimo de outra aba; dois no grupo é ambíguo', () => {
+    const r = campoDaOfertaExterna([campo(4, 'Oferta anterior', 'leads_1'), campo(5, 'Oferta anterior')], grupos)
+    expect(r.ok && r.campo.id).toBe(5)
+    expect(campoDaOfertaExterna([campo(5, 'Oferta anterior'), campo(6, 'Oferta anterior')], grupos).ok).toBe(false)
+  })
+
+  it('sem o campo, ou com campo numérico, recusa com o motivo', () => {
+    const sem = campoDaOfertaExterna([campo(1, 'PJUS')], grupos)
+    expect(sem.ok).toBe(false)
+    expect(!sem.ok && sem.erro).toMatch(/Falta no Kommo o campo "Oferta externa"/)
+    const num = campoDaOfertaExterna([campo(2, 'Oferta anterior', 'leads_9', 'numeric')], grupos)
+    expect(!num.ok && num.erro).toMatch(/não aceita texto livre/)
+  })
+
+  it('o texto: espaços juntados, vazio apaga, comprido demais recusa', () => {
+    expect(textoDaOfertaExterna('  R$ 150.000,00   — PJUS ')).toEqual({ ok: true, texto: 'R$ 150.000,00 — PJUS' })
+    expect(textoDaOfertaExterna('')).toEqual({ ok: true, texto: '' })
+    expect(textoDaOfertaExterna(null)).toEqual({ ok: true, texto: '' })
+    expect(textoDaOfertaExterna(150000).ok).toBe(false)
+    expect(textoDaOfertaExterna('x'.repeat(251)).ok).toBe(false)
+  })
+
+  it('o espelho sem reler: troca o valor, e o texto vazio tira o campo', () => {
+    const c = campo(2, 'Oferta anterior')
+    const antes = [
+      { field_id: 1, field_name: 'PJUS', values: [{ value: 'R$ 1,00' }] },
+      { field_id: 2, field_name: 'Oferta anterior', values: [{ value: 'velho' }] },
+    ]
+    expect(comOfertaExternaGravada(antes, c, 'novo').map((x) => [x.field_id, x.values?.[0]?.value])).toEqual([
+      [1, 'R$ 1,00'],
+      [2, 'novo'],
+    ])
+    expect(comOfertaExternaGravada(antes, c, '').map((x) => x.field_id)).toEqual([1])
   })
 })

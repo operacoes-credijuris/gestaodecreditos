@@ -136,7 +136,8 @@ describe('a tela guarda a nota, a edição e a justificativa até o espelho', ()
     expect(helper).toContain("void qc.invalidateQueries({ queryKey: ['kommo_leads'] })")
     // Só as três escritas de NOTA continuam direto no cache (quem as segura é o registro).
     expect(TELA.match(/qc\.setQueriesData<KommoLead\[\]>\(\{ queryKey: \['kommo_leads'\] \}/g)).toHaveLength(4)
-    expect(TELA.match(/gravarNoCacheDosCards\(\(antes\) =>/g)).toHaveLength(5)
+    // + a oferta externa (11/12/2026).
+    expect(TELA.match(/gravarNoCacheDosCards\(\(antes\) =>/g)).toHaveLength(6)
   })
 })
 

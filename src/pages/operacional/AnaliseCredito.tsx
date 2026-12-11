@@ -249,6 +249,7 @@ import {
 } from '@/lib/emCursoPorCard'
 import { TextoComTermos } from '@/components/layout/TextoComTermos'
 import { CamposDaCotacao, JanelaDeCotacao, useCotacaoEmEdicao } from '@/components/JanelaDeCotacao'
+import { JanelaDaOfertaExterna } from '@/components/JanelaDaOfertaExterna'
 import { ArquivoDoEnvioNaoSubiu, registrarEnvioAoFundo, type ResultadoDoEnvio } from '@/lib/envioAoFundo'
 import { Tabs, idDaAba } from '@/components/ui/Tabs'
 import {
@@ -3253,6 +3254,7 @@ function CardCredito({
   onSemProposta,
   verPropostas = false,
   onCotarProposta,
+  onEditarOferta,
   anexarEMover,
   envioAosFundos,
   onCertidoes,
@@ -3356,6 +3358,8 @@ function CardCredito({
    * um fundo sem mexer nas etiquetas (ver `cotarSemEtiqueta`).
    */
   onCotarProposta?: (l: KommoLead, fundo: string) => void
+  /** Editar a OFERTA EXTERNA do card (11/12/2026): abre a janela dela. */
+  onEditarOferta?: (l: KommoLead) => void
   /** O botão de anexar e mover, onde a aba o declara (o Memorando do Externo). */
   anexarEMover?: {
     rotulo: string
@@ -3819,7 +3823,43 @@ function CardCredito({
             // A OFERTA ANTERIOR (pedido do dono, 10/12/2026): entre o valor e a
             // melhor cotação, porque é com as duas que ela se compara.
             <div className="min-w-0 tabular-nums min-[900px]:text-right">
-              {anterior ? (
+              {/* EDITÁVEL DAQUI (11/12/2026): o clique no valor (ou no "—") abre a janela. */}
+              {onEditarOferta ? (
+                <button
+                  type="button"
+                  onClick={() => onEditarOferta(lead)}
+                  title={anterior ? `Oferta externa: ${anterior.texto} — clique para editar` : 'Registrar a oferta externa'}
+                  aria-label={anterior ? `Editar a oferta externa: ${anterior.texto}` : 'Registrar a oferta externa'}
+                  className="group -mx-1 inline-flex max-w-full items-center gap-1 rounded-controle px-1 py-[2px] text-left transition-colors hover:bg-marca-leve min-[900px]:ml-auto min-[900px]:text-right"
+                >
+                  {anterior ? (
+                    <span className="min-w-0">
+                      {anterior.reais !== null && (
+                        <span className="block text-corpo text-texto">
+                          <span className="mr-[3px] text-texto-3">R$</span>
+                          {anterior.reais.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
+                      )}
+                      {anterior.detalhe && (
+                        <span
+                          className={cn(
+                            'block max-w-[200px] truncate',
+                            anterior.reais !== null ? 'text-xs text-texto-3' : 'text-sm text-texto-2',
+                          )}
+                        >
+                          {anterior.detalhe}
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-texto-3">—</span>
+                  )}
+                  <Pencil
+                    className="h-[12px] w-[12px] flex-none text-texto-3 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                    aria-hidden
+                  />
+                </button>
+              ) : anterior ? (
                 <span title={`Oferta externa (campo do Kommo): ${anterior.texto}`}>
                   {anterior.reais !== null ? (
                     <span className="text-corpo text-texto">
@@ -4397,6 +4437,24 @@ function CardCredito({
                 ? `R$ ${anteriorDoCard.reais.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${anteriorDoCard.detalhe ? ` · ${anteriorDoCard.detalhe}` : ''}`
                 : anteriorDoCard.texto}
             </Selo>
+          )}
+          {/* E A EDIÇÃO DELA (11/12/2026, pedido do dono): o lápis ao lado do selo,
+              ou o "+ Oferta externa" quando o card ainda não tem. */}
+          {onEditarOferta && (
+            <button
+              type="button"
+              onClick={() => onEditarOferta(lead)}
+              title={anteriorDoCard ? 'Editar a oferta externa' : 'Registrar a oferta externa (o que o credor já recebeu de outro comprador)'}
+              aria-label={anteriorDoCard ? 'Editar a oferta externa' : 'Registrar a oferta externa'}
+              className={cn(
+                LINK_BTN,
+                'ml-0 rounded-controle border border-borda text-texto-2 hover:border-borda-forte hover:bg-superficie-3 hover:text-texto',
+                anteriorDoCard ? 'w-[28px] justify-center px-0' : 'px-s2.5',
+              )}
+            >
+              {anteriorDoCard ? <Pencil className={IC} aria-hidden /> : <Plus className={IC} aria-hidden />}
+              {!anteriorDoCard && <span className="whitespace-nowrap">Oferta externa</span>}
+            </button>
           )}
           {/* AS PROPOSTAS CADASTRADAS, só para ver (Produção de proposta e
               Negociação): ao lado do "Abrir no Kommo", porque é o que se ia ver
@@ -6091,6 +6149,33 @@ export default function AnaliseCredito() {
    * Abre a mesma janela da cotação, mas SEM ETIQUETA — elas ficam só na
    * precificação.
    */
+  /** A JANELA DA OFERTA EXTERNA aberta, ou null (11/12/2026). */
+  const [editandoOferta, setEditandoOferta] = useState<KommoLead | null>(null)
+
+  /**
+   * GRAVA A OFERTA EXTERNA (`acao: 'oferta-externa'` na kommo-etiquetar): o
+   * texto no campo do card (vazio apaga) e a nota de quem fez. LANÇA com a
+   * mensagem quando falha — a janela a mostra e fica aberta.
+   */
+  async function gravarOfertaExterna(lead: KommoLead, texto: string) {
+    const id = lead.kommo_lead_id
+    const r = await invokeFunction<{ aviso: string | null; mensagem?: string; campos?: ValorDeCampo[] | null }>(
+      'kommo-etiquetar',
+      { leadId: id, acao: 'oferta-externa', texto },
+    )
+    if (r?.campos) {
+      const campos = r.campos
+      gravarNoCacheDosCards((antes) =>
+        antes?.map((l) =>
+          l.kommo_lead_id === id ? { ...l, raw: { ...(l.raw ?? {}), custom_fields_values: campos } } : l,
+        ),
+      )
+    }
+    if (r?.aviso) toast.error(r.aviso)
+    else toast.success(r?.mensagem ?? 'Oferta externa gravada no card.')
+    setEditandoOferta(null)
+  }
+
   function cotarSemEtiqueta(lead: KommoLead, fundo: string) {
     const e = ETIQUETAS_DA_PRECIFICACAO.find((x) => x.ato === 'Cotado' && x.destino === fundo)
     if (!e) return
@@ -7462,6 +7547,8 @@ export default function AnaliseCredito() {
                   verPropostas={mostraAsPropostas(abaAtual?.statusIds)}
                   // O "+" DAS PROPOSTAS: a cotação sem etiqueta (23/10/2026).
                   onCotarProposta={mostraAsPropostas(abaAtual?.statusIds) ? cotarSemEtiqueta : undefined}
+                  // A OFERTA EXTERNA, editável em toda etapa (11/12/2026).
+                  onEditarOferta={(l) => setEditandoOferta(l)}
                   // OS CHECKS DO ENVIO AOS FUNDOS, onde a aba os declara — a Remessa.
                   envioAosFundos={
                     abaAtual?.envioAosFundos
@@ -7605,6 +7692,16 @@ export default function AnaliseCredito() {
               : enviarCotacao(cotando.lead, cotando.etiqueta, c)
           }
           onFechar={() => setCotando(null)}
+        />
+      )}
+
+      {editandoOferta && (
+        <JanelaDaOfertaExterna
+          key={editandoOferta.kommo_lead_id}
+          credor={camposDoTitulo(editandoOferta.nome)?.cedente || tituloCard(editandoOferta)}
+          inicial={ofertaAnterior(editandoOferta)?.texto ?? ''}
+          onGravar={(texto) => gravarOfertaExterna(editandoOferta, texto)}
+          onFechar={() => setEditandoOferta(null)}
         />
       )}
 
