@@ -14,7 +14,7 @@
 //     servidor trava de novo contra a segunda aba;
 //   - sem a migração 0076, a janela diz isso e não chama nada pago.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -34,7 +34,7 @@ import { comRascunhoSalvo } from '@/lib/rascunhoDaJustificativa'
 import type { KommoLead } from '@/lib/types'
 import { CaixaDeAviso, IdentificacaoDoCard } from '@/components/analise/Pecas'
 import { Modal } from '@/components/ui/Modal'
-import { Button } from '@/components/ui/Button'
+import { Button, SoIconeNosBotoes } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { TempoRelativo } from '@/components/ui/TempoRelativo'
 import { useToast } from '@/components/ui/Toast'
@@ -121,19 +121,25 @@ export function BotaoJustificativa({
   ocupado: boolean
   onAbrir: () => void
 }) {
+  const soIcone = useContext(SoIconeNosBotoes)
   if (resumo?.status === 'enviada') {
+    // NA LINHA RESUMIDA, SÓ O SELO VERDE (11/12/2026): o texto e a data vão para
+    // a dica — ver `SoIconeNosBotoes`.
     return (
       <button
         type="button"
         onClick={onAbrir}
         title="Justificativa técnica enviada ao Kommo — abrir o texto enviado"
-        className="inline-flex h-[32px] max-w-full items-center max-sm:h-controle gap-s1.5 whitespace-nowrap rounded-controle border border-sucesso-borda bg-sucesso-fundo px-s3 text-sm font-semibold text-sucesso transition-colors hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-anel"
+        className={cn(
+          'inline-flex h-[32px] max-w-full items-center max-sm:h-controle gap-s1.5 whitespace-nowrap rounded-controle border border-sucesso-borda bg-sucesso-fundo px-s3 text-sm font-semibold text-sucesso transition-colors hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-anel',
+          soIcone && 'px-[9px]',
+        )}
       >
         <span className="grid h-[18px] w-[18px] shrink-0 place-items-center rounded-full bg-sucesso-cheio text-white">
           <Check className="h-[12px] w-[12px]" strokeWidth={3} aria-hidden />
         </span>
-        <span className="min-w-0 truncate">Justificativa técnica enviada</span>
-        {resumo.enviado_em && (
+        <span className={soIcone ? 'sr-only' : 'min-w-0 truncate'}>Justificativa técnica enviada</span>
+        {resumo.enviado_em && !soIcone && (
           <TempoRelativo valor={resumo.enviado_em} className="shrink-0 text-xs font-medium text-texto-2" />
         )}
       </button>

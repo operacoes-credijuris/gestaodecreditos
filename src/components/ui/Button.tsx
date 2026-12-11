@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import { Children, createContext, useContext, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { cn } from '@/lib/cn'
 
@@ -12,6 +12,24 @@ type Variant =
   | 'success'
   | 'warning'
 type Size = 'sm' | 'md' | 'lg'
+
+/**
+ * SÓ O ÍCONE, COM O NOME NA DICA (11/12/2026, pedido do dono): onde a fileira de
+ * botões não cabe — a linha resumida da Análise de crédito —, quem envolve os
+ * botões neste contexto faz o texto sumir da vista. O nome continua no botão
+ * para o leitor de tela (`sr-only`) e abre a dica do passar do mouse ("Nome —
+ * o que faz"). Só vale para botão COM ícone; o sem ícone segue com o texto.
+ * Caixas que abrem de dentro da fileira devolvem o contexto a `false`.
+ */
+export const SoIconeNosBotoes = createContext(false)
+
+/** O texto de um conteúdo de botão, para a dica. */
+function textoDe(conteudo: ReactNode): string {
+  return Children.toArray(conteudo)
+    .filter((c): c is string | number => typeof c === 'string' || typeof c === 'number')
+    .join('')
+    .trim()
+}
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant
@@ -84,8 +102,16 @@ export function Button({
   // card" posto ali gravaria o formulário. Todo envio da plataforma já diz
   // `type="submit"` com todas as letras — conferido em todos os formulários.
   type = 'button',
+  title,
   ...rest
 }: ButtonProps) {
+  const soIcone = useContext(SoIconeNosBotoes) && !!icon
+  const nome = soIcone ? textoDe(children) : ''
+  const conteudo = soIcone
+    ? Children.map(children, (c) =>
+        typeof c === 'string' || typeof c === 'number' ? <span className="sr-only">{c}</span> : c,
+      )
+    : children
   return (
     <button
       type={type}
@@ -103,12 +129,14 @@ export function Button({
         variants[variant],
         sizes[size],
         className,
+        soIcone && 'px-[9px]',
       )}
       disabled={disabled || loading}
+      title={soIcone && nome ? (title ? `${nome} — ${title}` : nome) : title}
       {...rest}
     >
       {loading ? <Loader2 className="h-[16px] w-[16px] animate-spin" /> : icon}
-      {children}
+      {conteudo}
     </button>
   )
 }

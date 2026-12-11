@@ -133,7 +133,7 @@ import { semRodapeDeAssinatura } from '@/lib/textoDoProcesso'
 import { resumoDaOportunidade, VEREDITO_JURIDICO } from '@/lib/anotacaoKommo'
 import { Modal } from '@/components/ui/Modal'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { Button } from '@/components/ui/Button'
+import { Button, SoIconeNosBotoes } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Textarea } from '@/components/ui/Field'
@@ -1873,6 +1873,7 @@ function BotaoEscolherProposta({
       </Button>
 
       {aberto && (
+        <SoIconeNosBotoes.Provider value={false}>
         <div
           ref={flutuante}
           role="group"
@@ -1912,6 +1913,7 @@ function BotaoEscolherProposta({
             </div>
           )}
         </div>
+        </SoIconeNosBotoes.Provider>
       )}
     </div>
   )
@@ -2895,6 +2897,7 @@ function BotaoFechado({
       </Button>
 
       {aberto && (
+        <SoIconeNosBotoes.Provider value={false}>
         <div
           role="dialog"
           aria-label="Confirmar negócio fechado"
@@ -2956,6 +2959,7 @@ function BotaoFechado({
             </Button>
           </div>
         </div>
+        </SoIconeNosBotoes.Provider>
       )}
     </div>
   )
@@ -3885,7 +3889,10 @@ function CardCredito({
             precificação se empilhavam, cada linha com três andares. Ali eles
             descem para uma segunda linha, embaixo dos números. */}
         <div className="col-span-full flex flex-wrap items-center justify-end gap-s2 max-sm:[&>*]:flex-auto min-[1280px]:col-span-1 min-[1280px]:flex-nowrap">
-          {acoesDoCard(false)}
+          {/* SÓ OS ÍCONES NA LINHA RESUMIDA (pedido do dono, 11/12/2026), em toda
+              etapa: com os nomes, a fileira apertava as colunas. O nome fica na
+              dica do passar do mouse — ver `SoIconeNosBotoes`. */}
+          <SoIconeNosBotoes.Provider value>{acoesDoCard(false)}</SoIconeNosBotoes.Provider>
         </div>
       </article>
     )
