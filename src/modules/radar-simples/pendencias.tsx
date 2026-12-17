@@ -42,6 +42,12 @@ export interface EntradaDasPendencias {
   pagamentoInformado: boolean
   /** Algum tribunal com orçamentos atrasados. */
   atrasado: boolean
+  /** A busca automática no SICONFI já foi feita. */
+  dadosPublicos?: boolean
+  /** A linha contábil usada é a de todas as sentenças judiciais (inclui RPVs). */
+  linhaComRpv?: boolean
+  /** A busca trouxe a dotação da lei orçamentária do ano do orçamento consultado. */
+  dotacaoDoAno?: boolean
 }
 
 const diasEntre = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000)
@@ -53,6 +59,18 @@ export function montarPendencias(e: EntradaDasPendencias): Pendencia[] {
   const tribunal = pr?.fila.tribunal ?? e.listas[0]?.tribunal ?? 'tribunal'
   const lista: Pendencia[] = []
 
+  /* Busca automática */
+  if (!e.dadosPublicos) {
+    lista.push({
+      id: 'busca',
+      prioridade: 'alta',
+      titulo: 'Buscar os dados públicos do ente (SICONFI)',
+      porque:
+        'A busca traz sozinha a RCL dos últimos 5 anos, a dívida e os precatórios declarados, o serviço da dívida, os pagamentos de precatórios mês a mês dos últimos 3 anos, a dotação da lei orçamentária e a ficha EC 136 dos fundos. Com o histórico, a nota ganha o calendário real do ente e o ritmo de pagamento.',
+      como: ['No passo 1, com o ente digitado, clique em "Buscar dados públicos do ente".'],
+    })
+  }
+
   /* RREO */
   if (!e.temRcl) {
     lista.push({
@@ -60,7 +78,10 @@ export function montarPendencias(e: EntradaDasPendencias): Pendencia[] {
       prioridade: 'alta',
       titulo: 'RCL do ano anterior (RREO do 6º bimestre)',
       porque: 'Sem a RCL não há teto da EC 136: o Radar supõe que o ente paga tudo o que vence, o que pode adiantar a data de um ente atrasado.',
-      como: ['Siga o caminho do SICONFI no passo 2 e suba o PDF do RREO do 6º bimestre do ano anterior.'],
+      como: [
+        'Use a busca automática do passo 1, que preenche a RCL.',
+        'Se a busca não achar, siga o caminho do SICONFI no passo 2 e suba o PDF do RREO do 6º bimestre do ano anterior.',
+      ],
     })
   } else if (e.exercicioDoRreo && e.exercicioDoRreo !== anoRef - 1) {
     lista.push({
@@ -97,6 +118,21 @@ export function montarPendencias(e: EntradaDasPendencias): Pendencia[] {
         'No site do TJ, procure Precatórios → Regime especial (ou Repasses / Planos de pagamento) e o extrato do ente.',
         'Ou peça à Coordenadoria de Precatórios (texto pronto no item do balcão virtual).',
         'Digite o total dos últimos 12 meses em "Quanto o ente paga por ano".',
+      ],
+    })
+  }
+
+  /* Linha contábil com RPVs */
+  if (e.dadosPublicos && e.linhaComRpv) {
+    lista.push({
+      id: 'linha',
+      prioridade: 'media',
+      titulo: 'Confirmar em que linha contábil o ente paga os precatórios',
+      porque:
+        'O ente não usa as linhas mais comuns de precatórios (Encargos Especiais ou Ação Judiciária), e o Radar somou todas as sentenças judiciais, que incluem RPVs. O ritmo real dos precatórios é menor que o mostrado.',
+      como: [
+        'No portal da transparência do ente, filtre as despesas pagas em Sentenças Judiciais (elemento 91) e veja a ação ou a unidade dos precatórios.',
+        'Depois, escolha essa linha em "Linha contábil dos precatórios", no quadro de dados públicos.',
       ],
     })
   }
@@ -207,8 +243,22 @@ export function montarPendencias(e: EntradaDasPendencias): Pendencia[] {
     })
   }
 
+  /* CAPAG */
+  if (e.dadosPublicos) {
+    lista.push({
+      id: 'capag',
+      prioridade: 'baixa',
+      titulo: 'Nota CAPAG do Tesouro Nacional',
+      porque: 'A nota de capacidade de pagamento (A a D) resume a saúde fiscal do ente e costuma ser pedida pelos fundos.',
+      como: [
+        'No Tesouro Transparente, abra o conjunto de dados "CAPAG Estados" ou "CAPAG Municípios" e baixe a planilha mais recente.',
+        'Procure o ente pelo nome ou pelo código do IBGE e anote a nota no campo "Contexto do ente".',
+      ],
+    })
+  }
+
   /* Dotação na LOA */
-  if (e.loa) {
+  if (e.loa && !e.dotacaoDoAno) {
     const publicada = anoRef >= e.loa
     lista.push({
       id: 'dotacao',
