@@ -1,18 +1,18 @@
-import RadarPrecatoriosModulo from '@/modules/radar-precatorios'
-import '@/modules/radar-precatorios/radar.css'
-import './radarNaPlataforma.css'
+import RadarSimples from '@/modules/radar-simples/RadarSimples'
 import { CabecalhoDaAba } from '@/pages/inteligencia/compartilhado'
 
 // Radar de Precatórios (EC 136/2025): a sexta aba do Quadro econômico.
-// O módulo inteiro fica em src/modules/radar-precatorios.
+// Desde 17/12/2026 é a versão simples (src/modules/radar-simples): suba os
+// documentos indicados e veja quando o ente paga o precatório ou o orçamento,
+// com a defesa técnica pronta.
 export default function RadarPrecatorios() {
   return (
     <div className="space-y-s4">
       <CabecalhoDaAba
         titulo="Radar de precatórios"
-        apoio="Teto anual de pagamento pela EC 136/2025 e projeção da fila de precatórios de um ente devedor."
+        apoio="Quando o ente devedor paga um precatório ou um orçamento (LOA): suba os documentos indicados e veja a data e a defesa técnica."
       />
-      <RadarPrecatoriosModulo incorporado tema="claro" className="radar-na-plataforma" />
+      <RadarSimples />
     </div>
   )
 }
