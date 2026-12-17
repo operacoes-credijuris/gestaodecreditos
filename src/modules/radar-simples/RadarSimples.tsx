@@ -46,6 +46,7 @@ import {
   type PrevisaoPrecatorio,
 } from './calculo'
 import { defesaEmTexto, defesaEmWord, montarDefesa, type Secao } from './defesa'
+import { montarPendencias, PainelDePendencias } from './pendencias'
 
 /* ------------------------------------------------------------------ */
 /* Estado                                                               */
@@ -315,6 +316,7 @@ export default function RadarSimples() {
   const [listas, setListas] = useState<Lista[]>(() => [novaLista()])
   const [dataReferencia, setDataReferencia] = useState(hoje)
   const [mesInicio, setMesInicio] = useState(1)
+  const [mesInformado, setMesInformado] = useState(false)
   const [pagamentoTexto, setPagamentoTexto] = useState('')
   const [mensagem, setMensagem] = useState('')
 
@@ -439,6 +441,27 @@ export default function RadarSimples() {
     })
     return { titulo, secoes }
   }, [resultado, ente, rreo, filas, premissas])
+
+  const pendencias = useMemo(() => {
+    if (!resultado) return []
+    return montarPendencias({
+      consulta,
+      ente,
+      dataReferencia: premissas.dataReferencia,
+      hoje: hoje(),
+      temRcl: !!premissas.rcl,
+      exercicioDoRreo: rreo?.leitura.exercicio ?? null,
+      listas: lidas.filter((x) => x.fila.itens.length > 0).map((x) => ({ tribunal: x.fila.tribunal, manual: x.lista.modo === 'manual' })),
+      aFrenteEstimado: lidas.some(
+        (x) => x.lista.modo === 'manual' && consulta === 'precatorio' && x.lista.alvoNaLista && !x.lista.alvoAFrente.trim() && x.fila.itens.length > 0,
+      ),
+      precatorio: resultado.precatorio,
+      loa: resultado.precatorio?.loa ?? resultado.loa?.loa ?? null,
+      mesInformado,
+      pagamentoInformado: premissas.pagamentoAnual !== null,
+      atrasado: resultado.diagnosticos.some((d) => d.anosDeAtraso > 0),
+    })
+  }, [resultado, consulta, ente, premissas, rreo, lidas, mesInformado])
 
   async function copiarDefesa() {
     if (!defesa) return
@@ -753,7 +776,13 @@ export default function RadarSimples() {
             <Input type="date" value={dataReferencia} onChange={(e) => setDataReferencia(e.target.value)} />
           </Field>
           <Field label="Mês em que o ente começa a pagar" hint="Na dúvida, janeiro: o cenário conservador já soma 3 meses. O Estado do Pará começa em junho.">
-            <Select value={mesInicio} onChange={(e) => setMesInicio(Number(e.target.value))}>
+            <Select
+              value={mesInicio}
+              onChange={(e) => {
+                setMesInicio(Number(e.target.value))
+                setMesInformado(true)
+              }}
+            >
               {MESES.map((m, k) => (
                 <option key={m} value={k + 1}>
                   {m}
@@ -855,9 +884,20 @@ export default function RadarSimples() {
         )}
       </Passo>
 
-      {/* 5. Defesa técnica */}
+      {/* 5. O que falta */}
+      {resultado && pendencias.length > 0 && (
+        <Passo
+          numero={5}
+          titulo="O que falta para uma análise mais certeira"
+          descricao="A data é uma estimativa. Estes dados deixam a resposta mais técnica; marque o que já fez."
+        >
+          <PainelDePendencias pendencias={pendencias} />
+        </Passo>
+      )}
+
+      {/* 6. Defesa técnica */}
       {defesa && (
-        <Passo numero={5} titulo="Defesa técnica" descricao="Montada com os números acima. Copie ou baixe em Word para mandar.">
+        <Passo numero={6} titulo="Defesa técnica" descricao="Montada com os números acima. Copie ou baixe em Word para mandar.">
           <div className="flex flex-wrap gap-s2">
             <Button variant="secondary" icon={<ClipboardCopy className="h-[16px] w-[16px]" />} onClick={copiarDefesa}>
               Copiar o texto
