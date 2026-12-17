@@ -1,12 +1,14 @@
 // RADAR DE PRECATÓRIOS — a versão simples (17/12/2026, pedido da operação).
 //
-// Uma tela só, em quatro passos: o que se quer saber, os documentos (com o
-// caminho para baixar cada um), a resposta e a defesa técnica. A resposta é a
-// data em que o dinheiro do ente chega a um precatório, ou a um orçamento (LOA).
-// Nada sai da máquina: os arquivos são lidos no próprio navegador.
+// Uma tela só, em passos: o que se quer saber (com a busca automática dos
+// dados públicos do ente no SICONFI), os documentos (com o caminho para baixar
+// cada um), os ajustes, a resposta, o que falta e a defesa técnica. A resposta
+// é a data em que o dinheiro do ente chega a um precatório, ou a um orçamento
+// (LOA). Os arquivos são lidos no próprio navegador; só a busca no SICONFI
+// passa pela função `radar-siconfi` do Supabase.
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Circle, ClipboardCopy, Download, FileUp, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Circle, ClipboardCopy, Download, FileUp, Plus, Search, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Card, CardBody, CardHeader } from '@/components/ui/Card'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field'
@@ -47,6 +49,21 @@ import {
 } from './calculo'
 import { defesaEmTexto, defesaEmWord, montarDefesa, type Secao } from './defesa'
 import { montarPendencias, PainelDePendencias } from './pendencias'
+import {
+  calendarioDaLinha,
+  candidatos,
+  dotacaoDaLinha,
+  fichaEc136,
+  levantarDadosPublicos,
+  linhaAutomatica,
+  listarEntes,
+  mesSugerido,
+  rotuloDoEnte,
+  type DadosPublicos,
+  type EnteSiconfi,
+} from './dadosPublicos'
+import { PainelDadosPublicos } from './PainelDadosPublicos'
+import { medirSuperpreferencias, montarEstresse, parteDaLista, ritmoHistorico } from './estresse'
 
 /* ------------------------------------------------------------------ */
 /* Estado                                                               */
@@ -320,6 +337,18 @@ export default function RadarSimples() {
   const [pagamentoTexto, setPagamentoTexto] = useState('')
   const [mensagem, setMensagem] = useState('')
 
+  // Busca automática no SICONFI
+  const [opcoesEnte, setOpcoesEnte] = useState<EnteSiconfi[]>([])
+  const [enteEscolhido, setEnteEscolhido] = useState('')
+  const [buscando, setBuscando] = useState(false)
+  const [progresso, setProgresso] = useState('')
+  const [erroBusca, setErroBusca] = useState('')
+  const [publicos, setPublicos] = useState<DadosPublicos | null>(null)
+  const [linha, setLinha] = useState('todas')
+  const [aplicados, setAplicados] = useState<string[]>([])
+  const [superTexto, setSuperTexto] = useState('')
+  const [contexto, setContexto] = useState('')
+
   const atualizar = (id: string, mudanca: Partial<Lista>) =>
     setListas((ls) => ls.map((l) => (l.id === id ? { ...l, ...mudanca } : l)))
 
@@ -335,6 +364,68 @@ export default function RadarSimples() {
       setRreoErro('Não consegui ler este arquivo. Ele precisa ser o PDF do RREO baixado do SICONFI.')
     } finally {
       setRreoLendo(false)
+    }
+  }
+
+  async function buscarDados(e: EnteSiconfi) {
+    setBuscando(true)
+    setErroBusca('')
+    setOpcoesEnte([])
+    try {
+      const d = await levantarDadosPublicos(e, anoRef, setProgresso)
+      setPublicos(d)
+      const l = linhaAutomatica(d)
+      setLinha(l)
+      const feito: string[] = []
+      if (d.rclAnterior) {
+        setRclTexto(emReais(d.rclAnterior))
+        feito.push(`RCL de ${anoRef - 1} (${reaisCurto(d.rclAnterior)})`)
+      }
+      const sugerido = mesSugerido(calendarioDaLinha(d, l))
+      if (sugerido) {
+        setMesInicio(sugerido.mes)
+        setMesInformado(true)
+        feito.push(`mês em que o ente começa a pagar: ${MESES[sugerido.mes - 1].toLowerCase()}, como em ${sugerido.ano}`)
+      }
+      setAplicados(feito)
+    } catch (err) {
+      setErroBusca(err instanceof Error ? err.message : 'A busca no SICONFI falhou.')
+    } finally {
+      setBuscando(false)
+      setProgresso('')
+    }
+  }
+
+  async function procurarEnte() {
+    setErroBusca('')
+    setOpcoesEnte([])
+    setBuscando(true)
+    setProgresso('Procurando o ente no SICONFI…')
+    try {
+      const achados = candidatos(await listarEntes(), ente)
+      if (!achados.length) {
+        setErroBusca(`Não achei "${ente.trim()}" na lista de entes do SICONFI. Escreva como "Estado do Pará" ou "São Francisco do Sul - SC".`)
+      } else if (achados.length === 1) {
+        await buscarDados(achados[0])
+      } else {
+        setOpcoesEnte(achados)
+        setEnteEscolhido(String(achados[0].cod_ibge))
+      }
+    } catch (err) {
+      setErroBusca(err instanceof Error ? err.message : 'A busca no SICONFI falhou.')
+    } finally {
+      setBuscando(false)
+      setProgresso('')
+    }
+  }
+
+  function mudarLinha(l: string) {
+    setLinha(l)
+    if (!publicos) return
+    const sugerido = mesSugerido(calendarioDaLinha(publicos, l))
+    if (sugerido) {
+      setMesInicio(sugerido.mes)
+      setMesInformado(true)
     }
   }
 
@@ -422,6 +513,34 @@ export default function RadarSimples() {
     return { base, conservador, diagnosticos, enq, precatorio, grupos, loa }
   }, [filas, premissas, consulta, numero, loaTexto, anoRef])
 
+  const calendario = useMemo(() => (publicos ? calendarioDaLinha(publicos, linha) : []), [publicos, linha])
+  const dotacao = useMemo(() => (publicos ? dotacaoDaLinha(publicos, linha) : []), [publicos, linha])
+  const ficha = useMemo(() => (publicos ? fichaEc136(publicos) : null), [publicos])
+
+  /* Teste de estresse e ritmo histórico (só para um precatório). */
+  const analise = useMemo(() => {
+    const pr = resultado?.precatorio
+    if (!resultado || !pr || pr.loa === null) return { estresse: null, ritmo: null, medida: null }
+    const loa = pr.loa
+    const medida = medirSuperpreferencias(pr.fila, loa - 1)
+    const digitado = superTexto.trim() ? Number(superTexto.replace(',', '.').replace('%', '')) : null
+    const informado = digitado !== null && Number.isFinite(digitado) && digitado >= 0 && digitado <= 100 ? digitado / 100 : null
+    const fracao = informado ?? medida?.fracao ?? 0.3
+    const origem =
+      informado !== null
+        ? 'percentual informado pela análise'
+        : medida
+          ? `a parte das superpreferências no orçamento de ${loa - 1} da lista do ${pr.fila.tribunal}`
+          : 'referência de 30%, porque a lista não diz quais são as superpreferências'
+    const estresse = montarEstresse(filas, pr.partes, premissas, fracao, origem)
+    const emDia = !resultado.diagnosticos.some((d) => d.anosDeAtraso > 0)
+    const ritmo =
+      emDia && calendario.length
+        ? ritmoHistorico(calendario, pr.aFrenteNaLoa + pr.valorTotal, estresse ? estresse.passam : null, parteDaLista(filas, pr.fila, loa))
+        : null
+    return { estresse, ritmo, medida }
+  }, [resultado, filas, premissas, superTexto, calendario])
+
   const defesa = useMemo(() => {
     if (!resultado || (!resultado.precatorio && !resultado.loa)) return null
     const nomeEnte = ente.trim() || 'Ente devedor'
@@ -438,9 +557,13 @@ export default function RadarSimples() {
       rreo: rreo?.leitura ?? null,
       base: resultado.base,
       conservador: resultado.conservador,
+      publicos: publicos && ficha ? { dados: publicos, linha, calendario, ficha, dotacao } : null,
+      estresse: analise.estresse,
+      ritmo: analise.ritmo,
+      contexto,
     })
     return { titulo, secoes }
-  }, [resultado, ente, rreo, filas, premissas])
+  }, [resultado, ente, rreo, filas, premissas, publicos, ficha, linha, calendario, dotacao, analise, contexto])
 
   const pendencias = useMemo(() => {
     if (!resultado) return []
@@ -460,8 +583,11 @@ export default function RadarSimples() {
       mesInformado,
       pagamentoInformado: premissas.pagamentoAnual !== null,
       atrasado: resultado.diagnosticos.some((d) => d.anosDeAtraso > 0),
+      dadosPublicos: !!publicos,
+      linhaComRpv: linha === 'todas',
+      dotacaoDoAno: dotacao.some((x) => x.ano === (resultado.precatorio?.loa ?? resultado.loa?.loa)),
     })
-  }, [resultado, consulta, ente, premissas, rreo, lidas, mesInformado])
+  }, [resultado, consulta, ente, premissas, rreo, lidas, mesInformado, publicos, linha, dotacao])
 
   async function copiarDefesa() {
     if (!defesa) return
@@ -522,6 +648,50 @@ export default function RadarSimples() {
             </Field>
           )}
         </div>
+        <div className="space-y-s3 rounded-campo bg-superficie-2 p-s3">
+          <div className="flex flex-wrap items-center gap-s3">
+            <Button icon={<Search className="h-[16px] w-[16px]" />} loading={buscando} disabled={!ente.trim()} onClick={procurarEnte}>
+              Buscar dados públicos do ente
+            </Button>
+            <span className="text-xs text-texto-3">
+              {progresso || 'RCL, dívida, pagamentos de precatórios mês a mês e a ficha EC 136, direto do SICONFI (Tesouro Nacional).'}
+            </span>
+          </div>
+          {opcoesEnte.length > 0 && (
+            <div className="flex flex-wrap items-end gap-s3">
+              <Field label="Achei mais de um ente com esse nome. Qual é?" className="min-w-[260px] flex-1">
+                <Select value={enteEscolhido} onChange={(e) => setEnteEscolhido(e.target.value)}>
+                  {opcoesEnte.map((e) => (
+                    <option key={e.cod_ibge} value={String(e.cod_ibge)}>
+                      {rotuloDoEnte(e)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  const e = opcoesEnte.find((x) => String(x.cod_ibge) === enteEscolhido)
+                  if (e) void buscarDados(e)
+                }}
+              >
+                Buscar este
+              </Button>
+            </div>
+          )}
+          {erroBusca && <Aviso tom="perigo">{erroBusca}</Aviso>}
+        </div>
+        {publicos && ficha && (
+          <PainelDadosPublicos
+            dados={publicos}
+            linha={linha}
+            mudarLinha={mudarLinha}
+            calendario={calendario}
+            dotacao={dotacao}
+            ficha={ficha}
+            aplicados={aplicados}
+          />
+        )}
       </Passo>
 
       {/* 2. Documentos */}
@@ -530,7 +700,11 @@ export default function RadarSimples() {
           <ItemDoChecklist
             feito={!!rcl}
             titulo="RREO do 6º bimestre do ano anterior"
-            detalhe={rcl ? `RCL ${reaisCurto(rcl)}` : 'dele sai a Receita Corrente Líquida, que define o teto da EC 136'}
+            detalhe={
+              rcl
+                ? `RCL ${reaisCurto(rcl)}${publicos?.rclAnterior && !rreo ? ', pela busca automática (não precisa subir)' : ''}`
+                : 'dele sai a Receita Corrente Líquida, que define o teto da EC 136 (a busca automática do passo 1 já traz)'
+            }
           />
           <ItemDoChecklist
             feito={!!filaDoTj?.itens.length}
@@ -579,7 +753,7 @@ export default function RadarSimples() {
           {avisosRreo.map((a) => (
             <Aviso key={a}>{a}</Aviso>
           ))}
-          <Field label="Receita Corrente Líquida (RCL) do ano anterior, em R$" hint="Preenchida pelo RREO. Dá para digitar, se você já tiver o número.">
+          <Field label="Receita Corrente Líquida (RCL) do ano anterior, em R$" hint="Preenchida pela busca automática ou pelo RREO. Dá para digitar, se você já tiver o número.">
             <Input value={rclTexto} onChange={(e) => setRclTexto(e.target.value)} placeholder="44.705.086.000,08" inputMode="decimal" className="max-w-[320px]" />
           </Field>
         </div>
@@ -775,7 +949,14 @@ export default function RadarSimples() {
           <Field label="Data das listas" hint="O dia em que as listas foram baixadas.">
             <Input type="date" value={dataReferencia} onChange={(e) => setDataReferencia(e.target.value)} />
           </Field>
-          <Field label="Mês em que o ente começa a pagar" hint="Na dúvida, janeiro: o cenário conservador já soma 3 meses. O Estado do Pará começa em junho.">
+          <Field
+            label="Mês em que o ente começa a pagar"
+            hint={
+              publicos && calendario.some((a) => a.total > 0)
+                ? 'Preenchido pelo histórico de pagamentos do SICONFI (passo 1).'
+                : 'Na dúvida, janeiro: o cenário conservador já soma 3 meses. O Estado do Pará começa em junho.'
+            }
+          >
             <Select
               value={mesInicio}
               onChange={(e) => {
@@ -792,6 +973,23 @@ export default function RadarSimples() {
           </Field>
           <Field label="Quanto o ente paga por ano (R$)" hint="Se souber. Em branco: paga o que vence em cada ano, até o teto da EC 136.">
             <Input value={pagamentoTexto} onChange={(e) => setPagamentoTexto(e.target.value)} inputMode="decimal" placeholder="em branco" />
+          </Field>
+          <Field
+            label="Superpreferências no teste de estresse (%)"
+            hint={
+              analise.medida
+                ? `Em branco: ${porcento(analise.medida.fracao * 100, 0)}, a parte das superpreferências no orçamento anterior da lista.`
+                : 'Em branco: 30% do valor atrás do precatório passa à frente.'
+            }
+          >
+            <Input value={superTexto} onChange={(e) => setSuperTexto(e.target.value)} inputMode="decimal" placeholder="em branco" />
+          </Field>
+          <Field
+            label="Contexto do ente (vai para a nota técnica)"
+            hint="Regime geral ou especial, decisões do tribunal, artigos da LDO, nota CAPAG, notícias. Deixe uma linha em branco entre parágrafos."
+            className="md:col-span-2"
+          >
+            <Textarea rows={3} value={contexto} onChange={(e) => setContexto(e.target.value)} />
           </Field>
         </div>
       </Passo>
@@ -823,6 +1021,38 @@ export default function RadarSimples() {
                 <p className="text-corpo text-texto-2">
                   O precatório tem {pr.partes.length} partes na lista. A primeira é paga em {mesAno(pr.primeiro.base)} (base) ou {mesAno(pr.primeiro.conservador)} (conservador).
                 </p>
+              )}
+              {(analise.estresse || analise.ritmo) && (
+                <div className="grid gap-s3 md:grid-cols-2">
+                  {analise.estresse && (
+                    <Data
+                      rotulo={`Teste de estresse: ${porcento(analise.estresse.fracao * 100, 0)} de superpreferências passam à frente (ritmo-base: ${mesAno(analise.estresse.base)}); pior caso`}
+                      d={analise.estresse.conservador}
+                      loa={pr.loa}
+                    />
+                  )}
+                  {analise.ritmo && (
+                    <div className="rounded-campo border border-borda bg-superficie-2 px-s4 py-s3">
+                      <div className="text-xs text-texto-3">Pelo histórico de pagamentos do ente (SICONFI), o necessário é alcançado em</div>
+                      <ul className="mt-s1 space-y-s1 text-corpo text-texto">
+                        {analise.ritmo.linhas.map((l) => (
+                          <li key={l.ano}>
+                            <b>{l.base ? MESES[l.base - 1].toLowerCase() : 'não alcança no ano'}</b> no ritmo de {l.ano}
+                            {l.completo ? '' : ' (parcial)'}
+                            {analise.ritmo?.necessarioEstresse !== null && (
+                              <span className="text-texto-2"> · estresse: {l.estresse ? MESES[l.estresse - 1].toLowerCase() : 'não alcança'}</span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                      {analise.ritmo.margemBase !== null && (
+                        <div className="mt-s1 text-xs text-texto-3">
+                          O necessário é {porcento(analise.ritmo.margemBase, 0)} do menor ano completo de pagamentos.
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
               <div className="grid gap-s3 sm:grid-cols-2 md:grid-cols-4">
                 <Dado rotulo="Valor na lista" valor={reais(pr.valorTotal)} />
